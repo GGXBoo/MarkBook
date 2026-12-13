@@ -6,9 +6,10 @@ import com.vladsch.flexmark.ext.abbreviation.Abbreviation;
 import com.vladsch.flexmark.ext.abbreviation.AbbreviationBlock;
 import com.vladsch.flexmark.ext.aside.AsideBlock;
 import com.vladsch.flexmark.ext.gfm.strikethrough.Strikethrough;
-import com.vladsch.flexmark.ext.gfm.tables.*;
+import com.vladsch.flexmark.ext.tables.*;
 import com.vladsch.flexmark.ext.gfm.tasklist.TaskListItem;
 import com.vladsch.flexmark.ext.wikilink.WikiLink;
+import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
 import javafx.application.Platform;
 import org.fxmisc.richtext.CodeArea;
@@ -170,41 +171,8 @@ public class MarkdownSyntaxHighlighter
 		styleRanges = new ArrayList<>();
 		lineStyleRanges = new ArrayList<>();
 		// visit all nodes
-		NodeVisitor visitor = new NodeVisitor(
-			new VisitHandler<>(Heading.class, this::visit),
-			new VisitHandler<>(BulletListItem.class, this::visit),
-			new VisitHandler<>(OrderedListItem.class, this::visit),
-			new VisitHandler<>(TaskListItem.class, this::visit),
-			new VisitHandler<>(TableCell.class, this::visit),
-			new VisitHandler<>(FencedCodeBlock.class, this::visit),
-			new VisitHandler<>(HtmlBlock.class, this::visit),
-			new VisitHandler<>(HtmlCommentBlock.class, this::visit),
-			new VisitHandler<>(HtmlInnerBlock.class, this::visit),
-			new VisitHandler<>(HtmlInnerBlockComment.class, this::visit),
-			new VisitHandler<>(HtmlInline.class, this::visit),
-			new VisitHandler<>(HtmlInlineComment.class, this::visit),
-			new VisitHandler<>(HtmlEntity.class, this::visit))
-		{
-			@Override
-			public void visit(Node node) {
-				Class<? extends Node> nodeClass = node.getClass();
-//				System.out.println(nodeClass);
-				StyleClass style = node2style.get(nodeClass);
-				if (style != null)
-					setStyleClass(node, style);
-
-				StyleClass lineStyle = node2lineStyle.get(nodeClass);
-				if (lineStyle != null)
-					setLineStyleClass(node, lineStyle);
-
-				VisitHandler<?> handler = myCustomHandlersMap.get(nodeClass);
-				if (handler != null)
-					handler.visit(node);
-
-				visitChildren(node);
-			}
-		};
-		visitor.visit(astRoot);
+		if (astRoot != null)
+			traverse(astRoot);
 
 		// add extra styled ranges
 		if (extraStyledRanges != null) {
@@ -250,6 +218,45 @@ public class MarkdownSyntaxHighlighter
 		int lineCount = textArea.getParagraphs().size();
 		if (start < lineCount)
 			setParagraphStyle(start, lineCount, Collections.emptyList());
+	}
+
+	/**
+	 * 深度优先遍历 AST 并应用样式。
+	 *
+	 * flexmark 0.64+ 的 NodeVisitor.visit 是 final 方法，旧版通过匿名子类
+	 * 覆写 visit() 的做法无法编译；这里用等价递归实现，遍历顺序与
+	 * 样式应用规则保持不变。
+	 */
+	private void traverse(Node node) {
+		Class<? extends Node> nodeClass = node.getClass();
+
+		StyleClass style = node2style.get(nodeClass);
+		if (style != null)
+			setStyleClass(node, style);
+
+		StyleClass lineStyle = node2lineStyle.get(nodeClass);
+		if (lineStyle != null)
+			setLineStyleClass(node, lineStyle);
+
+		if (node instanceof TaskListItem)
+			visit((TaskListItem) node);
+		else if (node instanceof ListItem)
+			visit((ListItem) node);
+		else if (node instanceof Heading)
+			visit((Heading) node);
+		else if (node instanceof TableCell)
+			visit((TableCell) node);
+		else if (node instanceof FencedCodeBlock)
+			visit((FencedCodeBlock) node);
+		else if (node instanceof HtmlBlockBase)
+			visit((HtmlBlockBase) node);
+		else if (node instanceof HtmlInlineBase)
+			visit((HtmlInlineBase) node);
+		else if (node instanceof HtmlEntity)
+			visit((HtmlEntity) node);
+
+		for (Node child = node.getFirstChild(); child != null; child = child.getNext())
+			traverse(child);
 	}
 
 	private void setParagraphStyle(int start, int end, Collection<String> ps) {

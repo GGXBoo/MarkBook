@@ -14,12 +14,6 @@ import com.ggx.editor.utils.FileUtil;
 import com.ggx.editor.utils.HTMLTagParser;
 import com.ggx.editor.utils.Resource;
 import com.ggx.editor.widget.TextFieldTreeCellImpl;
-import com.jfoenix.controls.JFXButton;
-import com.jfoenix.controls.JFXDialog;
-import com.jfoenix.controls.JFXHamburger;
-import com.jfoenix.transitions.hamburger.HamburgerBackArrowBasicTransition;
-import com.vladsch.flexmark.ast.FencedCodeBlock;
-import com.vladsch.flexmark.ast.NodeVisitor;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -62,7 +56,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public SplitPane splitePane;
     @FXML
-    public JFXHamburger jfxHamburger;
+    public VBox jfxHamburger;
     @FXML
     public StackPane leftBtn;
     @FXML
@@ -77,10 +71,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     public HBox toggleContainer;
     @FXML
     public MenuItem save;
-    @FXML
-    public JFXDialog dialog;
-    @FXML
-    public JFXButton acceptButton;
     @FXML
     public ToolBar titleBar;
     @FXML
@@ -105,8 +95,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     private final Image folderIcon = new Image(ClassLoader.getSystemResourceAsStream("icons/folder_16.png"));
     private final Image fileIcon = new Image(ClassLoader.getSystemResourceAsStream("icons/file_16.png"));
-
-    private HamburgerBackArrowBasicTransition burgerTask3;
 
     private File currentFile;
 
@@ -145,8 +133,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
         }
         jfxHamburger.setMaxSize(20, 10);
-        burgerTask3 = new HamburgerBackArrowBasicTransition(jfxHamburger);
-        burgerTask3.setRate(-1);
 
         EventStreams.changesOf(rootPane.widthProperty()).subscribe(this::changeWidth);
         EventStreams.changesOf(toggle.selectedToggleProperty()).subscribe(this::changeEditorView);
@@ -229,8 +215,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     @FXML
     public void doBack() {
-        burgerTask3.setRate(burgerTask3.getRate() * -1);
-        burgerTask3.play();
         int size = splitePane.getItems().size();
         if (size > 1) {
             splitePane.setDividerPosition(0, 0);
@@ -424,9 +408,12 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     @FXML
     public void aboutAction() {
-        acceptButton.setOnAction(event -> dialog.close());
-        dialog.setTransitionType(JFXDialog.DialogTransition.TOP);
-        dialog.show(root);
+        Alert about = new Alert(Alert.AlertType.INFORMATION);
+        about.initOwner(Main.get());
+        about.setTitle("About");
+        about.setHeaderText("About Editor");
+        about.setContentText("完全开源的MarkDown编辑器，仅供学习使用。\n\ncopyright © 2018-2020 Ggx");
+        about.showAndWait();
     }
 
     @FXML

@@ -73,7 +73,7 @@ public class HyperlinkRedirectListener implements ChangeListener<Worker.State>,E
         }else if(os.contains("mac")){
             Runtime rt = Runtime.getRuntime();
             try {
-                rt.exec("open " + href);
+                rt.exec(new String[] { "open", href });
             } catch (IOException e) {
                 e.printStackTrace();
             }

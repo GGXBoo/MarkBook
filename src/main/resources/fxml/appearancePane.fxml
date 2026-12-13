@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import com.jfoenix.controls.JFXComboBox?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.layout.ColumnConstraints?>
@@ -11,7 +11,7 @@
 <?import javafx.geometry.Pos?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.geometry.Insets?>
-<?import com.jfoenix.controls.JFXButton?>
+<?import javafx.scene.control.Button?>
 <GridPane prefHeight="600.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/8.0.121"
           xmlns:fx="http://javafx.com/fxml/1">
     <vgap>5</vgap>
@@ -28,22 +28,22 @@
         <GridPane.rowIndex>1</GridPane.rowIndex>
         <GridPane.columnIndex>0</GridPane.columnIndex>
     </Label>
-    <JFXComboBox fx:id="fonts">
+    <ComboBox fx:id="fonts">
         <GridPane.rowIndex>1</GridPane.rowIndex>
         <GridPane.columnIndex>1</GridPane.columnIndex>
         <GridPane.columnSpan>5</GridPane.columnSpan>
-    </JFXComboBox>
+    </ComboBox>
     <Label text="大小">
         <GridPane.rowIndex>2</GridPane.rowIndex>
         <GridPane.columnIndex>0</GridPane.columnIndex>
     </Label>
-    <JFXComboBox fx:id="fontSize">
+    <ComboBox fx:id="fontSize">
         <GridPane.rowIndex>2</GridPane.rowIndex>
         <GridPane.columnIndex>1</GridPane.columnIndex>
-    </JFXComboBox>
-    <JFXButton fx:id="save">
+    </ComboBox>
+    <Button fx:id="save">
         <text>Apply</text>
         <GridPane.rowIndex>6</GridPane.rowIndex>
         <GridPane.columnIndex>4</GridPane.columnIndex>
-    </JFXButton>
+    </Button>
 </GridPane>

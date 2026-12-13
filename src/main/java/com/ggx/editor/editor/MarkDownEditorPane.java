@@ -1,15 +1,15 @@
 package com.ggx.editor.editor;
 
 import com.ggx.editor.keyword.MarkdownSyntaxHighlighter;
-import com.vladsch.flexmark.Extension;
-import com.vladsch.flexmark.ast.Node;
 import com.vladsch.flexmark.ext.anchorlink.AnchorLinkExtension;
 import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
 import com.vladsch.flexmark.ext.gfm.issues.GfmIssuesExtension;
 import com.vladsch.flexmark.ext.tables.TablesExtension;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.parser.ParserEmulationProfile;
-import com.vladsch.flexmark.util.options.MutableDataSet;
+import com.vladsch.flexmark.util.ast.Node;
+import com.vladsch.flexmark.util.data.MutableDataSet;
+import com.vladsch.flexmark.util.misc.Extension;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
@@ -56,7 +56,7 @@ public class MarkDownEditorPane {
     public MarkDownEditorPane(BorderPane container) {
         textArea=new CodeArea();
         textArea.setWrapText(true);
-        textArea.setUseInitialStyleForInsertion(true);
+        textArea.useInitialStyleForInsertionProperty().set(true);
         textArea.getStyleClass().add("keyword-editor");
         textArea.getStylesheets().add("css/MarkdownEditor.css");
         textArea.getStylesheets().add("css/prism.css");
@@ -238,7 +238,7 @@ public class MarkDownEditorPane {
 //        textArea.showParagraphAtTop(lineNum);
         Timeline tl=new Timeline();
         SimpleDoubleProperty property=new SimpleDoubleProperty();
-        property.set(textArea.getEstimatedScrollY());
+        property.set(textArea.estimatedScrollYProperty().getValue());
         property.addListener((observable, oldValue, newValue) -> {
             textArea.scrollYToPixel(newValue.doubleValue());
         });

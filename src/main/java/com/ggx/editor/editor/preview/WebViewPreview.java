@@ -2,9 +2,8 @@ package com.ggx.editor.editor.preview;
 
 import com.ggx.editor.utils.Resource;
 import com.vladsch.flexmark.ast.FencedCodeBlock;
-import com.vladsch.flexmark.ast.NodeVisitor;
+import com.vladsch.flexmark.util.ast.Node;
 import javafx.concurrent.Worker;
-import javafx.scene.Node;
 import javafx.scene.control.IndexRange;
 import javafx.scene.web.WebView;
 
@@ -14,7 +13,6 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 
 public class WebViewPreview implements MarkDownPreviewPane.Preview{
@@ -83,7 +81,7 @@ public class WebViewPreview implements MarkDownPreviewPane.Preview{
      * @return
      */
     @Override
-    public Node getNode() {
+    public javafx.scene.Node getNode() {
         if(webView==null){
             createNodes();
         }
@@ -167,29 +165,12 @@ public class WebViewPreview implements MarkDownPreviewPane.Preview{
         return "preview.highlightNodesAt(" + range.getEnd() + ")";
     }
 
-    public static String prismSyntaxHighlighting(com.vladsch.flexmark.ast.Node astRoot) {
+    public static String prismSyntaxHighlighting(Node astRoot) {
         initPrismLangDependencies();
 
         // check whether keyword contains fenced code blocks and remember languages
         ArrayList<String> languages = new ArrayList<>();
-        NodeVisitor visitor = new NodeVisitor(Collections.emptyList()) {
-            @Override
-            public void visit(com.vladsch.flexmark.ast.Node node) {
-                if (node instanceof FencedCodeBlock) {
-                    String language = ((FencedCodeBlock)node).getInfo().toString();
-                    if (language.contains(language))
-                        languages.add(language);
-
-                    // dependencies
-                    while ((language = prismLangDependenciesMap.get(language)) != null) {
-                        if (language.contains(language))
-                            languages.add(0, language); // dependencies must be loaded first
-                    }
-                } else
-                    visitChildren(node);
-            }
-        };
-        visitor.visit(astRoot);
+        collectPrismLanguages(astRoot, languages);
 
         if (languages.isEmpty())
             return "";
@@ -205,6 +186,29 @@ public class WebViewPreview implements MarkDownPreviewPane.Preview{
                 buf.append("<script src=\"").append(url).append("\"></script>\n");
         }
         return buf.toString();
+    }
+
+    /**
+     * 递归收集文档中用到的 fenced code block 语言及其依赖。
+     *
+     * flexmark 0.64+ 的 NodeVisitor.visit 是 final 方法，旧版匿名子类覆写
+     * visit() 的写法无法编译，这里改为等价递归遍历。
+     */
+    private static void collectPrismLanguages(Node node, ArrayList<String> languages) {
+        if (node == null)
+            return;
+        if (node instanceof FencedCodeBlock) {
+            String language = ((FencedCodeBlock) node).getInfo().toString();
+            languages.add(language);
+
+            // dependencies
+            while ((language = prismLangDependenciesMap.get(language)) != null) {
+                languages.add(0, language); // dependencies must be loaded first
+            }
+            return;
+        }
+        for (Node child = node.getFirstChild(); child != null; child = child.getNext())
+            collectPrismLanguages(child, languages);
     }
 
     /**

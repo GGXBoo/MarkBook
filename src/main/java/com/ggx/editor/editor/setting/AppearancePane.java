@@ -1,12 +1,12 @@
 package com.ggx.editor.editor.setting;
 
 import com.ggx.editor.options.Options;
-import com.jfoenix.controls.JFXButton;
-import com.jfoenix.controls.JFXComboBox;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.layout.GridPane;
@@ -29,16 +29,18 @@ public class AppearancePane {
         try {
             GridPane gridPane=FXMLLoader.load(ClassLoader.getSystemResource("fxml/appearancePane.fxml"));
 
-            JFXComboBox<String> fontFamilyBox= (JFXComboBox<String>) gridPane.lookup("#fonts");
+            @SuppressWarnings("unchecked")
+            ComboBox<String> fontFamilyBox = (ComboBox<String>) gridPane.lookup("#fonts");
             fontFamilyBox.setValue(Options.getFontFamily());
             CompletableFuture.supplyAsync(()-> GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
                     .thenAccept(strings -> Platform.runLater(()-> {
                         fontFamilyBox.setItems(FXCollections.observableArrayList(strings));
                     }));
-            JFXComboBox<Integer> fontSizeBox= (JFXComboBox<Integer>) gridPane.lookup("#fontSize");
+            @SuppressWarnings("unchecked")
+            ComboBox<Integer> fontSizeBox = (ComboBox<Integer>) gridPane.lookup("#fontSize");
             fontSizeBox.setItems(fontSize);
             fontSizeBox.setValue(Options.getFontSize());
-            JFXButton save= (JFXButton) gridPane.lookup("#save");
+            Button save = (Button) gridPane.lookup("#save");
             save.setOnMouseClicked(event -> {
                 Options.setFontSize(fontSizeBox.getSelectionModel().getSelectedItem());
                 Options.setFontFamily(fontFamilyBox.getSelectionModel().getSelectedItem());

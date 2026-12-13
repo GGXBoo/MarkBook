@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import com.jfoenix.controls.JFXHamburger?>
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.image.*?>
 <?import javafx.scene.input.KeyCodeCombination?>
 <?import javafx.scene.layout.*?>
 <?import java.net.URL?>
-<?import com.jfoenix.controls.JFXDialog?>
-<?import com.jfoenix.controls.JFXDialogLayout?>
-<?import com.jfoenix.controls.JFXButton?>
 <?import javafx.scene.shape.Rectangle?>
 <?import javafx.scene.text.Text?>
 <StackPane xmlns="http://javafx.com/javafx"
@@ -214,11 +210,20 @@
                             <StackPane style="-fx-background-color:#F2F2F2" prefHeight="30">
                                 <StackPane fx:id="leftBtn" onMouseClicked="#doBack" StackPane.alignment="CENTER_LEFT"
                                            prefWidth="40" prefHeight="30" maxWidth="40">
-                                    <JFXHamburger fx:id="jfxHamburger">
+                                    <VBox fx:id="jfxHamburger" maxWidth="20" maxHeight="10" alignment="CENTER">
                                         <StackPane.margin>
                                             <Insets left="10" right="10"/>
                                         </StackPane.margin>
-                                    </JFXHamburger>
+                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                        </Rectangle>
+                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                        </Rectangle>
+                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                        </Rectangle>
+                                    </VBox>
                                 </StackPane>
                                 <fx:define>
                                     <ToggleGroup fx:id="toggle"/>
@@ -279,25 +284,4 @@
         <bottom>
         </bottom>
     </BorderPane>
-    <JFXDialog fx:id="dialog">
-        <JFXDialogLayout>
-            <heading>
-                <Label>About Editor</Label>
-            </heading>
-            <body>
-                <VBox>
-                <Label>
-                    完全开源的MarkDown编辑器，仅供学习使用。
-                </Label>
-                    <Label alignment="CENTER">
-                        copyright © 2018-2020 Ggx
-                    </Label>
-                </VBox>
-            </body>
-            <actions>
-                <JFXButton fx:id="acceptButton" styleClass="dialog-accept">ACCEPT
-                </JFXButton>
-            </actions>
-        </JFXDialogLayout>
-    </JFXDialog>
 </StackPane>

@@ -1,7 +1,5 @@
 package com.ggx.editor.utils;
 
-import org.omg.CORBA.PUBLIC_MEMBER;
-
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;

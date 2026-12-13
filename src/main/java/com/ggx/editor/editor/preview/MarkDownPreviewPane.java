@@ -1,7 +1,7 @@
 package com.ggx.editor.editor.preview;
 
 import com.ggx.editor.utils.Range;
-import com.vladsch.flexmark.ast.Node;
+import com.vladsch.flexmark.util.ast.Node;
 import javafx.application.Platform;
 import javafx.beans.property.*;
 import javafx.scene.control.IndexRange;

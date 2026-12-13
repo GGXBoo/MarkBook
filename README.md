@@ -24,15 +24,28 @@
 * 更多的设置选项
 
 ### Requirements ###
-需要Java 8u40 或者更高的版本，当前不支持Java9.
-Gradle版本4.0或者更高。
+JDK 25（含 JavaFX 25，由 Gradle 的 JavaFX 插件自动解析下载）。
+Gradle 9.9.4（使用自带的 `./gradlew`）。
+
+构建与运行：
+
+```
+./gradlew build      # 编译
+./gradlew run        # 启动应用
+```
+
+### 依赖版本 ###
+
+* JavaFX 25.0.5.1
+* RichTextFX 0.11.7
+* flexmark-java 0.64.8
+* JUnit 6.1.3
 
 ### Thanks very much ###
 
 * [RichTextFX](https://github.com/FXMisc/RichTextFX)
 * [ReactFX](https://github.com/TomasMikula/ReactFX)
 * [flexmark-java](https://github.com/vsch/flexmark-java)
-* [JFoenix](https://github.com/jfoenixadmin/JFoenix)
 * [Markdown Writer FX](https://github.com/JFormDesigner/markdown-writer-fx)
 
 #### 特别感谢 ####
