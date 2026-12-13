@@ -64,6 +64,10 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public BorderPane leftPane;
     @FXML
+    public Button openFolderButton;
+    @FXML
+    public Label welcomeSubtitle;
+    @FXML
     public BorderPane rightPane;
     @FXML
     public ToggleGroup toggle;
@@ -119,19 +123,19 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (oldFilePath != null) {
             File dir = new File(oldFilePath);
             if (dir.exists() && dir.isDirectory()) {
-                ImageView iv = new ImageView(folderIcon);
-                iv.setSmooth(true);
-                iv.setViewport(new Rectangle2D(0, 0, 16, 16));
-                TreeItem<File> rootTree = new TreeItem<>(dir, iv);
-                searchFile(dir, rootTree);
-                treeView.setRoot(rootTree);
-                rootTree.setExpanded(true);
-                FileMonitor.get().addWatchFile(dir);
-                FileMonitor.get().setListener(this);
-                FileMonitor.get().watch();
+                openWorkspace(dir, false);
             }
-
         }
+        // 首次启动（或上次的工作区已不存在）时不显示空文件树，
+        // 让欢迎页占满窗口，由「打开文件夹」引导用户建立工作区。
+        if (!hasWorkspace()) {
+            splitePane.getItems().remove(leftPane);
+        } else {
+            splitePane.setDividerPositions(SIDEBAR_DIVIDER);
+        }
+        openFolderButton.setVisible(!hasWorkspace());
+        openFolderButton.setManaged(!hasWorkspace());
+        updateWelcomeText();
         jfxHamburger.setMaxSize(20, 10);
 
         EventStreams.changesOf(rootPane.widthProperty()).subscribe(this::changeWidth);
@@ -162,11 +166,12 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     }
 
     private void changeWidth(Change<Number> numberChange) {
-        splitePane.setDividerPosition(0, 0.18);
+        // 不再在这里重置分隔条位置：那会把用户拖动后的比例冲掉。
+        double leftWidth = splitePane.getItems().contains(leftPane) ? leftPane.getWidth() : 0;
         if (rightPane.getCenter() != null) {
-            markDownPreview.setWidth((rootPane.getWidth() - leftPane.getWidth()) / 2);
+            markDownPreview.setWidth((rootPane.getWidth() - leftWidth) / 2);
         } else {
-            markDownPreview.setWidth(rootPane.getWidth() - leftPane.getWidth());
+            markDownPreview.setWidth(rootPane.getWidth() - leftWidth);
         }
     }
 
@@ -215,15 +220,74 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     @FXML
     public void doBack() {
+        // 没有工作区时左栏本来就不显示，避免拉出一个空文件树。
+        if (!hasWorkspace() && !splitePane.getItems().contains(leftPane)) {
+            return;
+        }
         int size = splitePane.getItems().size();
         if (size > 1) {
-            splitePane.setDividerPosition(0, 0);
             splitePane.getItems().remove(0);
         } else {
             splitePane.getItems().add(0, leftPane);
-            splitePane.setDividerPosition(0, 0.2);
+            splitePane.setDividerPositions(SIDEBAR_DIVIDER);
         }
+        updateWelcomeText();
 
+    }
+
+    /** 侧边栏分隔条位置 */
+    private static final double SIDEBAR_DIVIDER = 0.18;
+
+    private boolean hasWorkspace() {
+        return treeView.getRoot() != null;
+    }
+
+    /**
+     * 加载工作区目录：建树、挂监听，并确保左栏可见。
+     *
+     * @param dir       工作区目录
+     * @param remember  是否记住为上次打开的工作区
+     */
+    private void openWorkspace(File dir, boolean remember) {
+        if (remember) {
+            Options.setLastFilePath(dir.getAbsolutePath());
+        }
+        ImageView iv = new ImageView(folderIcon);
+        iv.setSmooth(true);
+        iv.setViewport(new Rectangle2D(0, 0, 16, 16));
+        TreeItem<File> rootTree = new TreeItem<>(dir, iv);
+        searchFile(dir, rootTree);
+        treeView.setRoot(rootTree);
+        rootTree.setExpanded(true);
+
+        FileMonitor.get().stopWatch();
+        FileMonitor.get().addWatchFile(dir);
+        FileMonitor.get().setListener(this);
+        FileMonitor.get().watch();
+
+        showSidebar();
+    }
+
+    /** 把左栏放回 SplitPane，并恢复默认宽度比例。 */
+    private void showSidebar() {
+        if (!splitePane.getItems().contains(leftPane)) {
+            splitePane.getItems().add(0, leftPane);
+        }
+        splitePane.setDividerPositions(SIDEBAR_DIVIDER);
+        openFolderButton.setVisible(false);
+        openFolderButton.setManaged(false);
+        updateWelcomeText();
+    }
+
+    /** 欢迎页文案跟随工作区与侧边栏状态，避免提示用户去看不见的东西。 */
+    private void updateWelcomeText() {
+        if (!splitePane.getItems().contains(leftPane)) {
+            welcomeSubtitle.setText(hasWorkspace()
+                    ? "点击左上角按钮展开文件树，选择一个 Markdown 文件"
+                    : "打开一个文件夹作为工作区，开始写作");
+        } else {
+            welcomeSubtitle.setText("从左侧文件树里选择一个 Markdown 文件，开始写作");
+        }
     }
 
     private int lines;
@@ -354,19 +418,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         DirectoryChooser chooser = new DirectoryChooser();
         File dir = chooser.showDialog(Main.get());
         if (dir != null && dir.exists()) {
-            Options.setLastFilePath(dir.getAbsolutePath());
             clear();
-            ImageView iv = new ImageView(folderIcon);
-            iv.setSmooth(true);
-            iv.setViewport(new Rectangle2D(0, 0, 16, 16));
-            TreeItem<File> rootTree = new TreeItem<>(dir, iv);
-            searchFile(dir, rootTree);
-            treeView.setRoot(rootTree);
-            rootTree.setExpanded(true);
-            FileMonitor.get().stopWatch();
-            FileMonitor.get().addWatchFile(dir);
-            FileMonitor.get().setListener(this);
-            FileMonitor.get().watch();
+            openWorkspace(dir, true);
         }
 
     }
@@ -378,16 +431,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         File dir = fileChooser.showSaveDialog(Main.get());
         if (!dir.exists()) {
             if (dir.mkdir()) {
-                System.out.println("创建成功");
-                Options.setLastFilePath(dir.getAbsolutePath());
-                FileMonitor.get().addWatchFile(dir);
                 clear();
-                ImageView iv = new ImageView(folderIcon);
-                iv.setSmooth(true);
-                iv.setViewport(new Rectangle2D(0, 0, 16, 16));
-                TreeItem<File> rootTree = new TreeItem<>(dir, iv);
-                treeView.setShowRoot(true);
-                treeView.setRoot(rootTree);
+                openWorkspace(dir, true);
             } else {
                 Alert error = new Alert(Alert.AlertType.ERROR);
                 error.setContentText("工作空间创建失败.");

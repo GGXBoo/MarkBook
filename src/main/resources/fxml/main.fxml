@@ -264,11 +264,13 @@
                             </top>
                             <center>
                                 <StackPane fx:id="fileContainer" styleClass="welcome-pane">
-                                    <VBox alignment="CENTER" spacing="10" maxWidth="520" styleClass="welcome-box">
+                                    <VBox alignment="CENTER" spacing="12" maxWidth="520" styleClass="welcome-box">
                                         <Label text="M" styleClass="welcome-mark"/>
                                         <Label id="welcome" text="欢迎使用 MarkBook"/>
-                                        <Label styleClass="welcome-subtitle"
-                                               text="从左侧文件树里选择一个 Markdown 文件,开始写作"/>
+                                        <Label fx:id="welcomeSubtitle" styleClass="welcome-subtitle"
+                                               text="打开一个文件夹作为工作区，开始写作"/>
+                                        <Button fx:id="openFolderButton" styleClass="primary-button, welcome-action"
+                                                text="打开文件夹" onAction="#openDir"/>
                                         <Label styleClass="welcome-hint"
                                                text="Ctrl+O 打开目录    Ctrl+F 查找    Ctrl+S 保存"/>
                                     </VBox>

@@ -463,6 +463,12 @@
     -fx-text-fill: -text-faint;
 }
 
+.welcome-action {
+    -fx-padding: 7 22;
+    -fx-font-size: 13px;
+    -fx-background-radius: 8;
+}
+
 /*---- split pane ----*/
 
 .split-pane {
