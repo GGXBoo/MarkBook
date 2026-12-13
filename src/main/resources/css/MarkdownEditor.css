@@ -26,8 +26,12 @@
  */
 
 .markdown-editor {
-	-mwfx-inline-background-color: #f6f6f6;
+	-mwfx-inline-background-color: #f6f8fa;
+	-fx-background-color: #ffffff;
+	-fx-padding: 4 0 24 0;
 }
+
+/* 字体族与字号由 设置/Options 通过 root 内联样式下发,此处不覆盖 */
 
 /* editor padding */
 /* disabled because this may cause layout/painting issues
@@ -46,7 +50,7 @@
 
 /* highlight current line */
 .markdown-editor .paragraph-box:has-caret {
-    -fx-background-color: #f2f9fc;
+    -fx-background-color: #f4f8ff;
 }
 
 
@@ -54,12 +58,14 @@
 
 .markdown-editor .paragraph-graphic .gutter {
 	-fx-border-width: 0 1 0 0;
-	-fx-border-color: #eee;
+	-fx-border-color: #eef1f5;
+	-fx-background-color: #fafbfc;
 }
 
 .markdown-editor .paragraph-graphic .lineno {
-	-fx-text-fill: #aaa;
-	-fx-padding: 0 0.25em 0 0.25em;
+	-fx-text-fill: #b6bdc7;
+	-fx-font-size: 0.85em;
+	-fx-padding: 0 0.5em 0 0.5em;
 }
 
 /* editor padding */
@@ -89,7 +95,7 @@
 .markdown-editor .h5,
 .markdown-editor .h6 {
 	-fx-font-weight: bold;
-	-fx-fill: #c62828;
+	-fx-fill: #1d4ed8;
 }
 
 
@@ -134,13 +140,14 @@
 
 .markdown-editor .pre.paragraph-text {
     -fx-background-color: -mwfx-inline-background-color;
+    -fx-background-radius: 4;
 }
 .markdown-editor .pre.text {
-	-fx-fill: #2E7D32 !important;
+	-fx-fill: #2f6f4e !important;
 }
 
 .markdown-editor .blockquote {
-	-fx-fill: #777;
+	-fx-fill: #6b7280;
 }
 .markdown-editor .aside {
 	-fx-fill: #BF360C;
@@ -223,11 +230,8 @@
 	-fx-fill: #004D40;
 }
 .markdown-editor .hit {
-	-rtfx-background-color: #FFF59D !important;
+	-rtfx-background-color: #fff3b0 !important;
 }
 .markdown-editor .hit-active {
-	-rtfx-background-color: #F9A825 !important;
-}
-.scroll-bar > .track {
-	-mwfx-hit: #FBC02D;
+	-rtfx-background-color: #f7c948 !important;
 }

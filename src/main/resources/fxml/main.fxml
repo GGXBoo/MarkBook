@@ -162,43 +162,35 @@
         </top>
         <center>
             <SplitPane fx:id="splitePane" BorderPane.alignment="CENTER">
-                <BorderPane fx:id="leftPane">
+                <BorderPane fx:id="leftPane" styleClass="side-pane">
                     <fx:define>
                         <ToggleGroup fx:id="menuToggle"/>
                     </fx:define>
                     <top>
-                        <HBox alignment="CENTER" prefHeight="30">
-                            <RadioButton
-                                    toggleGroup="$menuToggle"
-                                    styleClass="menuSelect"
-                                    prefHeight="30"
-                                    prefWidth="80"
-                                    alignment="CENTER"
-                                    selected="true"
-                                    onMouseClicked="#onCatalog">
-                                <text>目录</text>
-                                <HBox.margin>
-                                    <Insets right="5"/>
-                                </HBox.margin>
-                            </RadioButton>
-                            <RadioButton
-                                    toggleGroup="$menuToggle"
-                                    styleClass="menuSelect"
-                                    prefHeight="30"
-                                    prefWidth="80"
-                                    alignment="CENTER"
-                                    onMouseClicked="#onOutLine">
-                                <text>大纲</text>
-                                <HBox.margin>
-                                    <Insets left="5"/>
-                                </HBox.margin>
-                            </RadioButton>
+                        <HBox alignment="CENTER" styleClass="side-header">
+                            <HBox styleClass="segment-group" alignment="CENTER">
+                                <RadioButton
+                                        toggleGroup="$menuToggle"
+                                        styleClass="segment"
+                                        alignment="CENTER"
+                                        selected="true"
+                                        onMouseClicked="#onCatalog">
+                                    <text>目录</text>
+                                </RadioButton>
+                                <RadioButton
+                                        toggleGroup="$menuToggle"
+                                        styleClass="segment"
+                                        alignment="CENTER"
+                                        onMouseClicked="#onOutLine">
+                                    <text>大纲</text>
+                                </RadioButton>
+                            </HBox>
                         </HBox>
                     </top>
                     <center>
                         <StackPane>
                             <TreeView  fx:id="treeView" SplitPane.resizableWithParent="false"/>
-                            <VBox style="-fx-background-color: white" visible="false" managed="false" fx:id="outLine" SplitPane.resizableWithParent="false">
+                            <VBox visible="false" managed="false" fx:id="outLine" styleClass="outline-pane" SplitPane.resizableWithParent="false">
 
                             </VBox>
                         </StackPane>
@@ -206,21 +198,21 @@
                 </BorderPane>
                 <BorderPane fx:id="rightPane">
                     <top>
-                        <VBox style="-fx-background-color:#F2F2F2">
-                            <StackPane style="-fx-background-color:#F2F2F2" prefHeight="30">
+                        <VBox styleClass="editor-header">
+                            <StackPane styleClass="topbar" prefHeight="38">
                                 <StackPane fx:id="leftBtn" onMouseClicked="#doBack" StackPane.alignment="CENTER_LEFT"
-                                           prefWidth="40" prefHeight="30" maxWidth="40">
+                                           styleClass="icon-button" prefWidth="34" prefHeight="30" maxWidth="34">
                                     <VBox fx:id="jfxHamburger" maxWidth="20" maxHeight="10" alignment="CENTER">
                                         <StackPane.margin>
-                                            <Insets left="10" right="10"/>
+                                            <Insets left="7" right="7"/>
                                         </StackPane.margin>
-                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
                                             <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
                                         </Rectangle>
-                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
                                             <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
                                         </Rectangle>
-                                        <Rectangle width="16" height="2" fill="#5A5A5A">
+                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
                                             <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
                                         </Rectangle>
                                     </VBox>
@@ -229,24 +221,26 @@
                                     <ToggleGroup fx:id="toggle"/>
                                 </fx:define>
                                 <HBox fx:id="toggleContainer" visible="false" alignment="CENTER"
-                                      StackPane.alignment="CENTER" maxHeight="15" maxWidth="150" prefHeight="20">
-                                    <RadioButton fx:id="editor" toggleGroup="$toggle" prefWidth="50" selected="true"
-                                                 alignment="CENTER">
+                                      styleClass="segment-group" StackPane.alignment="CENTER"
+                                      maxHeight="28" maxWidth="168" prefHeight="26">
+                                    <RadioButton fx:id="editor" toggleGroup="$toggle" styleClass="segment"
+                                                 prefWidth="52" selected="true" alignment="CENTER">
                                         <graphic>
                                             <ImageView>
                                                 <Image url="@/icons/edit_16.png"/>
                                             </ImageView>
                                         </graphic>
                                     </RadioButton>
-                                    <RadioButton fx:id="realTime" toggleGroup="$toggle" prefWidth="50"
-                                                 alignment="CENTER">
+                                    <RadioButton fx:id="realTime" toggleGroup="$toggle" styleClass="segment"
+                                                 prefWidth="52" alignment="CENTER">
                                         <graphic>
                                             <ImageView>
                                                 <Image url="@/icons/reader_16.png"/>
                                             </ImageView>
                                         </graphic>
                                     </RadioButton>
-                                    <RadioButton fx:id="eye" toggleGroup="$toggle" prefWidth="50" alignment="CENTER">
+                                    <RadioButton fx:id="eye" toggleGroup="$toggle" styleClass="segment"
+                                                 prefWidth="52" alignment="CENTER">
                                         <graphic>
                                             <ImageView>
                                                 <Image url="@/icons/eye_16.png"/>
@@ -257,7 +251,7 @@
                                 </HBox>
                             </StackPane>
                             <Separator orientation="HORIZONTAL"/>
-                            <ToolBar prefHeight="35" fx:id="titleBar" visible="false" managed="false">
+                            <ToolBar fx:id="titleBar" styleClass="title-bar" visible="false" managed="false">
                                 <Label fx:id="title"/>
                             </ToolBar>
                         </VBox>
@@ -269,8 +263,15 @@
 
                             </top>
                             <center>
-                                <StackPane fx:id="fileContainer" style="-fx-background-color:#B6B6B6;">
-                                    <Label id="welcome" text="欢迎MarkDown" StackPane.alignment="CENTER"/>
+                                <StackPane fx:id="fileContainer" styleClass="welcome-pane">
+                                    <VBox alignment="CENTER" spacing="10" maxWidth="520" styleClass="welcome-box">
+                                        <Label text="M" styleClass="welcome-mark"/>
+                                        <Label id="welcome" text="欢迎使用 MarkBook"/>
+                                        <Label styleClass="welcome-subtitle"
+                                               text="从左侧文件树里选择一个 Markdown 文件,开始写作"/>
+                                        <Label styleClass="welcome-hint"
+                                               text="Ctrl+O 打开目录    Ctrl+F 查找    Ctrl+S 保存"/>
+                                    </VBox>
                                 </StackPane>
                             </center>
                         </BorderPane>

@@ -57,7 +57,7 @@ public class MarkDownEditorPane {
         textArea=new CodeArea();
         textArea.setWrapText(true);
         textArea.useInitialStyleForInsertionProperty().set(true);
-        textArea.getStyleClass().add("keyword-editor");
+        textArea.getStyleClass().add("markdown-editor");
         textArea.getStylesheets().add("css/MarkdownEditor.css");
         textArea.getStylesheets().add("css/prism.css");
         textArea.setParagraphGraphicFactory(LineNumberFactory.get(textArea));

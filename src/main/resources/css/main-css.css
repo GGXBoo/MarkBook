@@ -1,189 +1,598 @@
+/* ==========================================================================
+   MarkBook 主界面样式
+   色板统一定义在 .root,其余规则只引用这些 looked-up color 变量,
+   想换主题时只改这一段即可。
+   ========================================================================== */
+
+.root {
+    -bg:            #f5f7fa;
+    -surface:       #ffffff;
+    -surface-2:     #fafbfc;
+    -border:        #e6eaf0;
+    -border-strong: #d3d9e2;
+    -text:          #1f2937;
+    -text-muted:    #6b7280;
+    -text-faint:    #9aa3af;
+    -accent:        #2f6feb;
+    -accent-strong: #1d4ed8;
+    -accent-soft:   #e8f0fe;
+    -hover:         #f1f4f8;
+
+    -fx-accent: -accent;
+    -fx-focus-color: -accent;
+    -fx-faint-focus-color: transparent;
+
+    -fx-background-color: -bg;
+    -fx-font-size: 13px;
+}
+
+.label {
+    -fx-text-fill: -text;
+}
+
+/*---- menu bar ----*/
+
+.menu-bar {
+    -fx-background-color: -surface;
+    -fx-border-color: transparent transparent -border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 3 8;
+    -fx-spacing: 2;
+}
+
+.menu-bar > .container > .menu-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 4 10;
+}
+
+.menu-bar > .container > .menu-button:hover,
+.menu-bar > .container > .menu-button:showing {
+    -fx-background-color: -hover;
+}
+
+.menu-bar > .container > .menu-button > .label {
+    -fx-text-fill: -text;
+}
+
+/*---- popup menus ----*/
+
+.context-menu {
+    -fx-background-color: -surface;
+    -fx-background-radius: 8;
+    -fx-border-color: -border;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-padding: 5;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.14), 14, 0, 0, 4);
+}
+
+.menu-item {
+    -fx-padding: 6 10;
+    -fx-background-radius: 5;
+    -fx-pref-height: 30;
+}
+
+.menu-item > .label {
+    -fx-text-fill: -text;
+}
+
+.menu-item:focused {
+    -fx-background-color: -accent-soft;
+}
+
+.menu-item:focused > .label {
+    -fx-text-fill: -accent-strong;
+}
+
+.menu-item:disabled > .label {
+    -fx-text-fill: -text-faint;
+}
+
+/*---- separators ----*/
+
+.separator .line {
+    -fx-border-color: -border;
+    -fx-border-width: 1 0 0 0;
+}
+
 /*---- scroll bars ----*/
 
 .scroll-bar {
-    -fx-background-color: -fx-base;
+    -fx-background-color: transparent;
     -fx-background-insets: 0;
+    -fx-padding: 0;
 }
 
-/* make horizontal increment/decrement buttons square */
-.scroll-bar:horizontal > .increment-button,
-.scroll-bar:horizontal > .decrement-button {
-    -fx-padding: 0.25em 0.416667em; /* 3 5 */
-    -fx-background-insets: 0;
+.scroll-bar:vertical {
+    -fx-pref-width: 11;
 }
 
-/* make vertical increment/decrement buttons square */
-.scroll-bar:vertical > .increment-button,
-.scroll-bar:vertical > .decrement-button {
-    -fx-padding: 0.416667em 0.25em; /* 5 3 */
-    -fx-background-insets: 0;
+.scroll-bar:horizontal {
+    -fx-pref-height: 11;
 }
 
-.scroll-bar > .increment-button:hover,
-.scroll-bar > .decrement-button:hover {
-    -fx-background-color: #ddd;
-}
-.scroll-bar > .increment-button:pressed,
-.scroll-bar > .decrement-button:pressed {
-    -fx-background-color: #bbb;
+.scroll-bar > .track,
+.scroll-bar > .track-background {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
 }
 
-/* make thumb flat */
 .scroll-bar > .thumb {
-    -fx-background-color: #00000022;
-    -fx-background-insets: 0;
-    -fx-background-radius: 0;
+    -fx-background-color: rgba(15, 23, 42, 0.18);
+    -fx-background-insets: 2;
+    -fx-background-radius: 6;
 }
+
 .scroll-bar > .thumb:hover {
-    -fx-background-color: #00000044;
+    -fx-background-color: rgba(15, 23, 42, 0.30);
 }
+
 .scroll-bar > .thumb:pressed {
-    -fx-background-color: #00000066;
+    -fx-background-color: rgba(15, 23, 42, 0.42);
 }
 
-.tree-view{
-    -fx-border-color:transparent;
-    -fx-background-insets: 0;
-}
-.tree-cell .text-field{
-    -fx-border-color:transparent;
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
+    -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-padding: 0;
-    -fx-background-color:#D3D3D3;
 }
 
-.tree-cell:selected{
-    -fx-background-color:#D3D3D3;
-}
-
-.split-pane .split-pane-divider {
-    -fx-border-color: transparent;
-    -fx-border-width: 0.01;
-    -fx-background-color: #c0c0c0;
-    -fx-padding:0;
-}
-#welcome{
-    -fx-font-size:30;
-}
-
-.virtualized-scroll-pane{
-    -fx-background-color:white;
-}
-
-#leftBtn:pressed{
-    -fx-background-color:#c0c0c0;
-}
-#add:pressed{
-    -fx-background-color:#c0c0c0;
-}
-#toolbar{
-    -fx-background-color:#F2F2F2;
-    -fx-background-insets:0;
-    -fx-padding:0;
-
-}
-
-#toggleContainer{
-    -fx-border-color:#c0c0c0;
-    -fx-border-width:0 0 0 0;
-    -fx-background-insets:0;
-}
-.radio-button:selected{
-    -fx-background-color:white;
-    -fx-border-radius:0;
-}
-
-.radio-button{
-    -fx-background-color:transparent;
-    -fx-border-radius:0;
-    -fx-border-width:1;
-    -fx-border-color:#c0c0c0;
-    -fx-padding:3;
-}
-/*去除radio-button的默认样式*/
-.radio-button  .radio{
-    -fx-background-color:null;
-    -fx-padding:0;
-
-}
-.radio-button .radio .dot{
-    -fx-background-color:null;
-    -fx-padding:0;
-}
-/**********************************/
-/*Menu style*/
-.menu-bar{
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
+    -fx-background-color: transparent;
     -fx-padding: 0;
-    -fx-background-color: #F2F2F2;
-}
-.menu-item{
-    -fx-pref-height: 30;
-}
-.context-menu{
-    -fx-padding: 0;
+    -fx-shape: " ";
 }
 
-.dialog-accept {
-    -fx-text-fill: #03A9F4;
-    -fx-font-weight: BOLD;
-    -fx-padding: 0.7em 0.8em;
-}
+/*---- buttons ----*/
 
-/*textField*/
-.text-field{
-    -fx-border-radius: 0;
-    -fx-border-color: #BDBDBD;
-    -fx-border-insets: 0;
-}
-
-/*search*/
-#searchUp:hover{
-    -fx-border-color: #c0c0c0;
-}
-#searchDown:hover{
-    -fx-border-color: #c0c0c0;
-}
-.button{
+.button {
+    -fx-background-color: -surface;
     -fx-background-insets: 0;
-    -fx-border-color: #c0c0c0;
-    -fx-border-radius: 2;
-}
-.text-field{
-    -fx-background-insets: 0;
-    -fx-border-color: #BDBDBD;
-}
-
-.label{
-    -fx-font-family: "Ubuntu Mono";
-    -fx-font-size: 16px;
-}
-.tab-pane{
-    -fx-font-family: "Ubuntu Mono";
-    -fx-font-size: 16px;
-}
-
-#outline .tree-cell .tree-disclosure-node .arrow{
-    -fx-shape: "M 0 1 z";
-}
-
-.test:focused{
-    -fx-border-color: transparent;
-}
-
-.menuSelect{
-    -fx-stroke-width: 10;
-    -fx-stroke: black;
-    -fx-border-color: black;
-    -fx-border-width: 0;
-    -fx-padding: 0;
-    -fx-background-insets: 0;
-}
-.menuSelect:hover{
-    -fx-background-color: #F0F0F0;
+    -fx-background-radius: 6;
+    -fx-border-color: -border-strong;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: -text;
+    -fx-padding: 5 14;
     -fx-cursor: hand;
 }
-.menuSelect:selected{
 
-    -fx-border-width: 0 0 5 0;
+.button:hover {
+    -fx-background-color: -hover;
+}
+
+.button:pressed {
+    -fx-background-color: #e7ebf1;
+}
+
+.button:disabled {
+    -fx-opacity: 0.5;
+}
+
+.primary-button {
+    -fx-background-color: -accent;
+    -fx-border-color: transparent;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.primary-button:hover {
+    -fx-background-color: -accent-strong;
+}
+
+/*---- text fields ----*/
+
+.text-field {
+    -fx-background-color: -surface;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -border-strong;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: -text;
+    -fx-prompt-text-fill: -text-faint;
+    -fx-padding: 5 9;
+}
+
+.text-field:focused {
+    -fx-border-color: -accent;
+}
+
+/*---- combo box ----*/
+
+.combo-box {
+    -fx-background-color: -surface;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -border-strong;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-padding: 2 4;
+}
+
+.combo-box:hover {
+    -fx-background-color: -hover;
+}
+
+.combo-box .list-cell {
+    -fx-text-fill: -text;
+    -fx-padding: 3 6;
+}
+
+.combo-box .arrow-button {
     -fx-background-color: transparent;
+}
+
+.combo-box .arrow {
+    -fx-background-color: -text-muted;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: -surface;
+    -fx-border-color: -border;
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+/*---- tooltips ----*/
+
+.tooltip {
+    -fx-background-color: #111827;
+    -fx-background-radius: 6;
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+    -fx-padding: 4 8;
+}
+
+/*---- side bar (目录 / 大纲) ----*/
+
+.side-pane {
+    -fx-background-color: -surface;
+}
+
+.side-header {
+    -fx-background-color: -surface;
+    -fx-border-color: transparent transparent -border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 10;
+}
+
+/* 分段控件:两段式切换 */
+.segment-group {
+    -fx-background-color: -hover;
+    -fx-background-radius: 9;
+    -fx-padding: 2;
+}
+
+.segment {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 7;
+    -fx-padding: 4 14;
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+
+.segment:hover {
+    -fx-background-color: rgba(15, 23, 42, 0.05);
+}
+
+.segment:selected {
+    -fx-background-color: -surface;
+    -fx-text-fill: -text;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.12), 5, 0, 0, 1);
+}
+
+/* 去掉 radio 默认的圆点,只保留分段外观 */
+.segment > .radio {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.segment > .radio > .dot {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.segment:focused {
+    -fx-background-insets: 0;
+}
+
+/*---- file tree ----*/
+
+.tree-view {
+    -fx-background-color: -surface;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-padding: 6 4;
+}
+
+.tree-view:focused {
+    -fx-background-insets: 0;
+}
+
+.tree-cell {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-text-fill: -text;
+    -fx-padding: 0 8 0 2;
+    -fx-cell-size: 26px;
+}
+
+.tree-cell:hover {
+    -fx-background-color: -hover;
+}
+
+.tree-cell:filled:selected,
+.tree-cell:filled:selected:focused {
+    -fx-background-color: -accent-soft;
+    -fx-text-fill: -accent-strong;
+}
+
+.tree-cell .tree-disclosure-node > .arrow {
+    -fx-background-color: -text-faint;
+}
+
+/* 单元格内重命名输入框 */
+.tree-cell .text-field {
+    -fx-background-color: -surface;
+    -fx-border-color: -accent;
+    -fx-padding: 2 4;
+    -fx-font-size: 12px;
+}
+
+/*---- outline ----*/
+
+.outline-pane {
+    -fx-background-color: -surface;
+    -fx-padding: 8 6;
+    -fx-spacing: 1;
+}
+
+.outline-pane .hyperlink {
+    -fx-text-fill: -text-muted;
+    -fx-underline: false;
+    -fx-border-color: transparent;
+    -fx-background-radius: 5;
+    -fx-padding: 4 8;
+    -fx-cursor: hand;
+}
+
+.outline-pane .hyperlink:hover {
+    -fx-background-color: -hover;
+    -fx-text-fill: -text;
+}
+
+.outline-pane .hyperlink:visited {
+    -fx-text-fill: -text-muted;
+}
+
+/*---- editor header ----*/
+
+.editor-header {
+    -fx-background-color: -surface;
+}
+
+.topbar {
+    -fx-background-color: -surface;
+    -fx-border-color: transparent transparent -border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 10;
+}
+
+.title-bar {
+    -fx-background-color: -surface;
+    -fx-border-color: transparent transparent -border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 5 14;
+    -fx-spacing: 8;
+}
+
+.title-bar .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: -text;
+}
+
+/* 图标按钮(汉堡菜单、查找条上的小按钮) */
+.icon-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.icon-button:hover {
+    -fx-background-color: -hover;
+}
+
+.icon-button:pressed {
+    -fx-background-color: #e7ebf1;
+}
+
+.hamburger-line {
+    -fx-fill: -text-muted;
+}
+
+.icon-button:hover .hamburger-line {
+    -fx-fill: -text;
+}
+
+/*---- welcome / empty editor ----*/
+
+.welcome-pane {
+    -fx-background-color: linear-gradient(to bottom, #fbfcfe 0%, #f1f4f9 100%);
+}
+
+.welcome-box {
+    -fx-padding: 32;
+}
+
+.welcome-mark {
+    -fx-background-color: -accent-soft;
+    -fx-background-radius: 16;
+    -fx-text-fill: -accent;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+    -fx-min-width: 60;
+    -fx-min-height: 60;
+    -fx-max-width: 60;
+    -fx-max-height: 60;
+    -fx-padding: 0;
+}
+
+#welcome {
+    -fx-font-size: 32px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text;
+}
+
+.welcome-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: -text-muted;
+}
+
+.welcome-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-faint;
+}
+
+/*---- split pane ----*/
+
+.split-pane {
+    -fx-background-color: -border;
+    -fx-padding: 0;
+}
+
+.split-pane > .split-pane-divider {
+    -fx-background-color: -border;
+    -fx-background-insets: 0;
+    -fx-padding: 0 1 0 1;
+}
+
+.split-pane > .split-pane-divider:hover {
+    -fx-background-color: -accent-soft;
+}
+
+/*---- editor / preview scroll pane ----*/
+
+.virtualized-scroll-pane {
+    -fx-background-color: -surface;
+}
+
+/*---- find & replace bar ----*/
+
+.find-bar {
+    -fx-background-color: -surface-2;
+    -fx-border-color: transparent transparent -border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 12;
+}
+
+.find-bar .text-field {
+    -fx-font-size: 12px;
+}
+
+.find-bar .icon-button {
+    -fx-min-width: 26;
+    -fx-min-height: 26;
+    -fx-max-width: 26;
+    -fx-max-height: 26;
+}
+
+/*---- status bar ----*/
+
+.status-bar {
+    -fx-background-color: -surface;
+    -fx-border-color: -border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 0 16;
+    -fx-pref-height: 26;
+}
+
+.status-bar .label {
+    -fx-font-size: 12px;
+    -fx-text-fill: -text-muted;
+}
+
+.status-bar .status-brand {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text-faint;
+    -fx-padding: 0;
+}
+
+.status-bar .status-badge {
+    -fx-background-color: -accent-soft;
+    -fx-background-radius: 4;
+    -fx-text-fill: -accent-strong;
+    -fx-padding: 1 6;
+}
+
+/*---- settings dialog ----*/
+
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.tab-pane {
+    -fx-background-color: -bg;
+    -fx-tab-min-height: 30;
+}
+
+.tab-pane > .tab-header-area {
+    -fx-padding: 8 12 0 12;
+}
+
+.tab-pane > .tab-header-area > .tab-header-background {
+    -fx-background-color: -bg;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6 6 0 0;
+    -fx-padding: 0 14;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-label {
+    -fx-text-fill: -text-muted;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: -surface;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-label {
+    -fx-text-fill: -accent-strong;
+    -fx-font-weight: bold;
+}
+
+.tab-pane > .tab-content-area {
+    -fx-background-color: -surface;
+}
+
+/*---- settings form ----*/
+
+.form-section-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -text;
+    -fx-padding: 0 0 4 0;
+}
+
+.form-label {
+    -fx-text-fill: -text-muted;
 }
