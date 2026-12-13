@@ -7,14 +7,23 @@
 ![fxMarkdownEditor snapshot](snapshot.png)
 ### Features ###
 
-* 编辑器语法高亮
+* 块级所见即所得编辑（不依赖 WebView，全部用 JavaFX 原生控件渲染）
+* 标题/列表/引用/代码块/表格/图片就地排版，标记符号点击时才显示
+* 单栏写作视图 + 带语法高亮的源码视图 + 只读预览三种模式
 * 查找和替换
-* HTML即时预览
 * 文件树结构目录层次
-* 编辑，预览，编辑/预览切换
 * 文章标题大纲
-* MarkdownToHTML
+* 导出为自包含 HTML（无 JS 依赖）
 * 支持Windows,Linux,MacOs
+
+### 实现说明 ###
+
+预览不再使用 `WebView`：`MarkdownBlock` 把文档切成"源码行区间"，
+`BlockRenderer` 只读取源码渲染成 JavaFX 节点，块被点击时才替换成
+RichTextFX 编辑控件（显示淡化标记）。块的渲染永不改写文本，
+因此内存中的文档始终是原始 Markdown，保存与导出都不会丢信息。
+
+相关代码在 `src/main/java/com/ggx/editor/editor/wysiwyg/`。
 
 ### TODO ###
 

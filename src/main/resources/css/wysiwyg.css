@@ -1,0 +1,252 @@
+/* ==========================================================================
+   MarkBook 所见即所得编辑器样式
+   不依赖 WebView：这里的 .md-* 类全部作用于原生 JavaFX 节点。
+
+   调色板在 .md-root 内自有定义，不依赖 main-css.css，
+   这样编辑器在独立窗口 / 测试里也能单独正常渲染。
+   ========================================================================== */
+
+.md-root {
+    -md-surface:       #ffffff;
+    -md-surface-2:     #f6f8fa;
+    -md-border:        #e1e6ee;
+    -md-border-strong: #c9d2de;
+    -md-text:          #1f2937;
+    -md-text-muted:    #6b7280;
+    -md-text-faint:    #9aa3af;
+    -md-accent:        #2f6feb;
+
+    -fx-background-color: -md-surface;
+}
+
+.md-scroll,
+.md-scroll > .viewport {
+    -fx-background-color: -md-surface;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.md-document-root {
+    -fx-background-color: -md-surface;
+    -fx-padding: 28 0 120 0;
+}
+
+.md-document {
+    -fx-background-color: transparent;
+}
+
+/* 文档末尾的空白追加区：整体表现为"可以继续写"的稿纸 */
+.md-tail {
+    -fx-background-color: transparent;
+    -fx-cursor: text;
+}
+
+/*---- 块 ----*/
+
+.md-block {
+    -fx-background-color: transparent;
+    -fx-cursor: text;
+}
+
+.md-block:hover {
+    -fx-background-color: rgba(15, 23, 42, 0.022);
+}
+
+.md-block-editing {
+    -fx-background-color: rgba(47, 111, 235, 0.045);
+    -fx-background-radius: 6;
+}
+
+/*---- 正文 ----*/
+
+/* 注意：JavaFX 会继承 -fx-font，这里的字体一律由代码按块/行内样式设置，
+   CSS 不要再声明字号，否则会覆盖代码设置的标题字号。 */
+.md-textflow {
+    -fx-fill: -md-text;
+}
+
+.md-textflow .text {
+    -fx-fill: -md-text;
+}
+
+/*---- 标题：字号/字重必须落到 Text 节点上，TextFlow 不继承字体设置 ----*/
+
+.md-h1 .text { -fx-fill: #1a2233; }
+.md-h2 .text { -fx-fill: #1a2233; }
+.md-h3 .text { -fx-fill: #24314a; }
+.md-h4 .text { -fx-fill: #24314a; }
+.md-h5 .text { -fx-fill: #33405a; }
+.md-h6 .text { -fx-fill: -md-text-muted; }
+
+/* 一级/二级标题下方的细分隔线 */
+.md-heading-rule {
+    -fx-border-color: transparent transparent -md-border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 0 8 0;
+}
+
+/*---- 行内样式 ----*/
+
+.md-strong { -fx-font-weight: bold; }
+.md-em { -fx-font-style: italic; }
+.md-del { -fx-strikethrough: true; -fx-fill: -md-text-muted; }
+.md-link { -fx-fill: -md-accent; -fx-underline: true; }
+.md-escaped { -fx-fill: -md-text; }
+
+.md-code-inline {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-fill: #b33771;
+}
+
+.md-search-hit {
+    -fx-fill: #7a4a00;
+}
+
+/*---- 列表 ----*/
+
+.md-bullet {
+    -fx-text-fill: -md-text-muted;
+    -fx-font-size: 15px;
+    -fx-padding: 1 0 0 0;
+}
+
+/*---- 引用 ----*/
+
+.md-quote-bar {
+    -fx-background-color: -md-border-strong;
+    -fx-background-radius: 2;
+}
+
+.md-quote-content .text {
+    -fx-fill: -md-text-muted;
+}
+
+/*---- 代码块 ----*/
+
+.md-code-box {
+    -fx-background-color: -md-surface-2;
+    -fx-background-radius: 8;
+    -fx-border-color: -md-border;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+}
+
+.md-code-header {
+    -fx-padding: 4 10 0 0;
+}
+
+.md-code-lang {
+    -fx-text-fill: -md-text-faint;
+    -fx-font-size: 11px;
+}
+
+.md-code {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-font-size: 13px;
+    -fx-text-fill: #2f4156;
+    -fx-padding: 10 14;
+}
+
+/*---- 表格 ----*/
+
+.md-table {
+    -fx-border-color: -md-border;
+    -fx-border-width: 1;
+    -fx-background-color: -md-surface;
+}
+
+.md-cell {
+    -fx-border-color: -md-border;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 6 12;
+    -fx-min-width: 72;
+}
+
+.md-cell-header {
+    -fx-background-color: -md-surface-2;
+}
+
+.md-th .text { -fx-fill: -md-text; -fx-font-weight: bold; }
+
+/*---- 图片 / 分割线 / 原始 HTML ----*/
+
+.md-image {
+    -fx-padding: 4 0;
+}
+
+.md-image-missing {
+    -fx-text-fill: -md-text-faint;
+    -fx-border-color: -md-border-strong;
+    -fx-border-style: dashed;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 10 14;
+}
+
+.md-hr {
+    -fx-background-color: -md-border;
+}
+
+.md-html {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-font-size: 13px;
+    -fx-text-fill: -md-text-muted;
+    -fx-background-color: -md-surface-2;
+    -fx-padding: 10 14;
+}
+
+/*---- 就地编辑控件 ----*/
+
+.md-editor-area {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.md-editor-area .paragraph-box:has-caret {
+    -fx-background-color: transparent;
+}
+
+.md-editor-area .paragraph-text {
+    -fx-padding: 0;
+}
+
+/* 正文字号由编辑区自身的内联样式下发（跟随设置），这里不要再写死 px，
+   否则设置里的字号对编辑态无效。 */
+.md-editor-area .text {
+    -fx-fill: -md-text;
+}
+
+/* 语法标记在编辑态淡化但保留，方便就地修改 */
+.md-editor-area .md-marker {
+    -fx-fill: #b9c0cc;
+}
+
+/* 用 em 而不是 px：标题随正文字号等比缩放，与静态视图的比例一致 */
+.md-editor-area .md-h1 { -fx-font-size: 2em;    -fx-fill: #1a2233; }
+.md-editor-area .md-h2 { -fx-font-size: 1.6em;  -fx-fill: #1a2233; }
+.md-editor-area .md-h3 { -fx-font-size: 1.33em; -fx-fill: #24314a; }
+.md-editor-area .md-h4 { -fx-font-size: 1.13em; -fx-fill: #24314a; }
+.md-editor-area .md-h5 { -fx-font-size: 1em;    -fx-fill: #33405a; }
+.md-editor-area .md-h6 { -fx-font-size: 0.93em; -fx-fill: -md-text-muted; }
+
+.md-editor-area .md-h1,
+.md-editor-area .md-h2,
+.md-editor-area .md-h3,
+.md-editor-area .md-h4,
+.md-editor-area .md-h5,
+.md-editor-area .md-h6 {
+    -fx-font-weight: bold;
+}
+
+.md-editor-area .md-code-para {
+    -fx-background-color: -md-surface-2;
+}
+
+/*---- 源码模式 ----*/
+
+.md-source {
+    -fx-background-color: -md-surface;
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-font-size: 14px;
+}

@@ -2,6 +2,7 @@ package com.ggx.editor.editor;
 
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -21,6 +22,11 @@ public class FooterPane {
                 .subscribe(integerChange -> {
                     coordinateProperty.setValue((codeArea.getCurrentParagraph()+1)+":"+codeArea.getCaretColumn());
                 });
+    }
+
+    /** 坐标由外部（如所见即所得编辑器）直接提供。 */
+    public FooterPane(ObservableValue<String> coordinate){
+        coordinateProperty.bind(coordinate);
     }
 
 

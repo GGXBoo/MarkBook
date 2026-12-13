@@ -14,6 +14,7 @@
            fx:controller="com.ggx.editor.controller.MainController">
     <stylesheets>
         <URL value="@/css/main-css.css"/>
+        <URL value="@/css/wysiwyg.css"/>
     </stylesheets>
     <BorderPane xmlns="http://javafx.com/javafx"
                 xmlns:fx="http://javafx.com/fxml"
@@ -115,11 +116,11 @@
                             <KeyCodeCombination alt="UP" code="E" control="DOWN" meta="UP" shift="DOWN" shortcut="UP"/>
                         </accelerator>
                     </MenuItem>
-                    <MenuItem fx:id="eyeAction" onAction="#changeEye" disable="true">
-                        <text>Eye</text>
+                    <MenuItem fx:id="sourceAction" onAction="#changeSource" disable="true">
+                        <text>Source Code</text>
                         <graphic>
                             <ImageView>
-                                <Image url="@/icons/eye_16.png"/>
+                                <Image url="@/icons/code_16.png"/>
                             </ImageView>
                         </graphic>
                         <accelerator>
@@ -127,10 +128,10 @@
                         </accelerator>
                     </MenuItem>
                     <MenuItem fx:id="previewAction" onAction="#changePreview" disable="true">
-                        <text>Preview</text>
+                        <text>Reading Mode</text>
                         <graphic>
                             <ImageView>
-                                <Image url="@/icons/reader_16.png"/>
+                                <Image url="@/icons/eye_16.png"/>
                             </ImageView>
                         </graphic>
                         <accelerator>
@@ -222,32 +223,29 @@
                                 </fx:define>
                                 <HBox fx:id="toggleContainer" visible="false" alignment="CENTER"
                                       styleClass="segment-group" StackPane.alignment="CENTER"
-                                      maxHeight="28" maxWidth="168" prefHeight="26">
+                                      maxHeight="28" maxWidth="116" prefHeight="26">
                                     <RadioButton fx:id="editor" toggleGroup="$toggle" styleClass="segment"
                                                  prefWidth="52" selected="true" alignment="CENTER">
+                                        <tooltip>
+                                            <Tooltip text="所见即所得"/>
+                                        </tooltip>
                                         <graphic>
                                             <ImageView>
                                                 <Image url="@/icons/edit_16.png"/>
                                             </ImageView>
                                         </graphic>
                                     </RadioButton>
-                                    <RadioButton fx:id="realTime" toggleGroup="$toggle" styleClass="segment"
+                                    <RadioButton fx:id="source" toggleGroup="$toggle" styleClass="segment"
                                                  prefWidth="52" alignment="CENTER">
+                                        <tooltip>
+                                            <Tooltip text="源码"/>
+                                        </tooltip>
                                         <graphic>
                                             <ImageView>
-                                                <Image url="@/icons/reader_16.png"/>
+                                                <Image url="@/icons/code_16.png"/>
                                             </ImageView>
                                         </graphic>
                                     </RadioButton>
-                                    <RadioButton fx:id="eye" toggleGroup="$toggle" styleClass="segment"
-                                                 prefWidth="52" alignment="CENTER">
-                                        <graphic>
-                                            <ImageView>
-                                                <Image url="@/icons/eye_16.png"/>
-                                            </ImageView>
-                                        </graphic>
-                                    </RadioButton>
-
                                 </HBox>
                             </StackPane>
                             <Separator orientation="HORIZONTAL"/>

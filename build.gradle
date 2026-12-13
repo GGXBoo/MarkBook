@@ -23,16 +23,16 @@ tasks.withType(JavaCompile).configureEach {
 
 javafx {
     version = '25.0.5.1'
-    // javafx.web 需要 javafx.media 作为运行时依赖，显式声明以免启动时缺模块
-    modules = ['javafx.controls', 'javafx.fxml', 'javafx.web', 'javafx.media']
+    // 预览改为原生 JavaFX 控件渲染，已不再需要 javafx.web / javafx.media
+    modules = ['javafx.controls', 'javafx.fxml']
 }
 
 application {
     mainClass = 'com.ggx.editor.Main'
     // JDK 24+ 对 FFM 外的 native 访问开始告警（未来将默认拒绝），
-    // JavaFX 的 graphics/web 需要 native 访问权限。
+    // JavaFX 的 graphics 需要 native 访问权限。
     applicationDefaultJvmArgs = [
-            '--enable-native-access=javafx.graphics,javafx.web'
+            '--enable-native-access=javafx.graphics'
     ]
 }
 

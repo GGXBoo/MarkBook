@@ -2,17 +2,14 @@ package com.ggx.editor.controller;
 
 import com.ggx.editor.Main;
 import com.ggx.editor.editor.FooterPane;
-import com.ggx.editor.editor.MarkDownEditorPane;
-import com.ggx.editor.editor.preview.CommonmarkPreviewRenderer;
-import com.ggx.editor.editor.preview.MarkDownPreviewPane;
-import com.ggx.editor.editor.preview.WebViewPreview;
 import com.ggx.editor.editor.setting.SettingsPane;
+import com.ggx.editor.editor.wysiwyg.MarkdownHtmlExporter;
+import com.ggx.editor.editor.wysiwyg.WysiwygEditorPane;
+import com.ggx.editor.editor.wysiwyg.WysiwygFindBar;
 import com.ggx.editor.fileos.FileMonitor;
 import com.ggx.editor.interfaces.TreeListAction;
 import com.ggx.editor.options.Options;
 import com.ggx.editor.utils.FileUtil;
-import com.ggx.editor.utils.HTMLTagParser;
-import com.ggx.editor.utils.Resource;
 import com.ggx.editor.widget.TextFieldTreeCellImpl;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
@@ -20,6 +17,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -41,6 +39,7 @@ import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainController implements Initializable, TreeListAction, Runnable {
@@ -90,7 +89,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public MenuItem editorAction;
     @FXML
-    public MenuItem eyeAction;
+    public MenuItem sourceAction;
     @FXML
     public MenuItem previewAction;
     @FXML
@@ -102,18 +101,24 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     private File currentFile;
 
-    private MarkDownPreviewPane markDownPreview;
-    private MarkDownEditorPane markDownEditorPane;
+    private WysiwygEditorPane editor;
+    private WysiwygFindBar findBar;
     private FooterPane footerPane;
     private SettingsPane settingsPane;
 
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        markDownPreview = new MarkDownPreviewPane();
-        markDownEditorPane = new MarkDownEditorPane(editorContainer);
-        footerPane = new FooterPane(markDownEditorPane.getTextArea());
+        editor = new WysiwygEditorPane();
+        findBar = new WysiwygFindBar();
+        findBar.attach(editor);
+        footerPane = new FooterPane(editor.coordinateProperty());
         rootPane.setBottom(footerPane.getNode());
+
+        editorContainer.setTop(findBar.getNode());
+        // 欢迎页是 fileContainer 的第 0 个子节点，编辑器叠在其上
+        fileContainer.getChildren().add(editor.getNode());
+        editor.getNode().setVisible(false);
 
 
         treeView.setShowRoot(true);
@@ -138,60 +143,45 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         updateWelcomeText();
         jfxHamburger.setMaxSize(20, 10);
 
-        EventStreams.changesOf(rootPane.widthProperty()).subscribe(this::changeWidth);
         EventStreams.changesOf(toggle.selectedToggleProperty()).subscribe(this::changeEditorView);
 
-        markDownPreview.markdownTextProperty().bind(markDownEditorPane.markDownTextProperty());
-        markDownPreview.markdownASTProperty().bind(markDownEditorPane.markDownASTProperty());
-        markDownPreview.scrollYProperty().bind(markDownEditorPane.scrollYProperty());
-        markDownPreview.editorSelectionProperty().bind(markDownEditorPane.selectionProperty());
-        markDownEditorPane.titleProperty().addListener((observable, oldValue, newValue) -> newTitle(newValue));
+        editor.headings().addListener((javafx.collections.ListChangeListener<WysiwygEditorPane.Heading>)
+                change -> rebuildOutline());
     }
 
-    private void newTitle(String markDown) {
+    /** 用编辑器解析出的大纲重建右侧目录。 */
+    private void rebuildOutline() {
         outLine.getChildren().clear();
-        lines = 0;
-        CompletableFuture.runAsync(() -> {
-            try (BufferedReader br = new BufferedReader(new StringReader(markDown))) {
-                CommonmarkPreviewRenderer renderer = (CommonmarkPreviewRenderer) markDownPreview.getRenderer();
-                br.lines().forEach(s -> {
-                    extractTitles(renderer, s, lines);
-                    lines++;
-                });
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        });
-
-    }
-
-    private void changeWidth(Change<Number> numberChange) {
-        // 不再在这里重置分隔条位置：那会把用户拖动后的比例冲掉。
-        double leftWidth = splitePane.getItems().contains(leftPane) ? leftPane.getWidth() : 0;
-        if (rightPane.getCenter() != null) {
-            markDownPreview.setWidth((rootPane.getWidth() - leftWidth) / 2);
-        } else {
-            markDownPreview.setWidth(rootPane.getWidth() - leftWidth);
+        for (WysiwygEditorPane.Heading heading : editor.headings()) {
+            Hyperlink hyperlink = new Hyperlink("  ".repeat(Math.max(0, heading.level() - 1)) + heading.text());
+            hyperlink.getStyleClass().add("test");
+            int line = heading.line();
+            hyperlink.setOnAction(event -> editor.jumpToLine(line));
+            outLine.getChildren().add(hyperlink);
         }
     }
 
     private void changeEditorView(Change<Toggle> toggleChange) {
+        if (toggleChange.getNewValue() == null) {
+            return;
+        }
         RadioButton rb = (RadioButton) toggleChange.getNewValue();
+        // 统一为单栏布局，右侧不再放 WebView 预览
+        rightPane.setRight(null);
+        rightPane.setCenter(editorContainer);
         switch (rb.getId()) {
-            case "editor":
-                rightPane.setRight(null);
-                rightPane.setCenter(editorContainer);
-                break;
-            case "eye":
-                rightPane.setCenter(null);
-                markDownPreview.setWidth(rootPane.getWidth() - leftPane.getWidth());
-                rightPane.setRight(markDownPreview.getPreviewNode());
-                break;
-            case "realTime":
-                rightPane.setCenter(editorContainer);
-                markDownPreview.setWidth((rootPane.getWidth() - leftPane.getWidth()) / 2);
-                rightPane.setRight(markDownPreview.getPreviewNode());
-                break;
+            case "editor" -> {
+                // 所见即所得
+                editor.setEditable(true);
+                editor.setSourceMode(false);
+            }
+            case "source" -> {
+                // 源码模式：带语法高亮的纯文本
+                editor.setSourceMode(true);
+                editor.setEditable(true);
+            }
+            default -> {
+            }
         }
     }
 
@@ -290,8 +280,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         }
     }
 
-    private int lines;
-
     @Override
     public void openFile(File file) {
         if (!file.exists()) {
@@ -309,19 +297,15 @@ public class MainController implements Initializable, TreeListAction, Runnable {
             return;
         }
         currentFile = file;
-        markDownPreview.pathProperty().setValue(file.toPath());
+        editor.setBaseDir(file.toPath().toAbsolutePath().getParent());
         initOpenFile();
         changeTextType(file);
         rootPane.setCursor(Cursor.WAIT);
-        if (fileContainer.getChildren().size() == 2) {
-            fileContainer.getChildren().remove(1);
-        }
-        fileContainer.getChildren().add(markDownEditorPane.getScrollPane());
+        showEditor(true);
         outLine.getChildren().clear();
         CompletableFuture.supplyAsync(() -> {
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new FileReader(file))) {
-                CommonmarkPreviewRenderer renderer = (CommonmarkPreviewRenderer) markDownPreview.getRenderer();
                 br.lines().map(s -> s + "\n").forEach(sb::append);
             } catch (IOException e) {
                 e.printStackTrace();
@@ -329,47 +313,19 @@ public class MainController implements Initializable, TreeListAction, Runnable {
             }
             return sb.toString();
         }).thenAccept(s -> Platform.runLater(() -> {
-            markDownEditorPane.setNewFileContent(s);
-            markDownEditorPane.getScrollPane().scrollYToPixel(0);
+            editor.setNewFileContent(s);
             rootPane.setCursor(Cursor.DEFAULT);
-
         }));
     }
 
-    private void extractTitles(CommonmarkPreviewRenderer renderer, String s, int lines) {
-        StringBuilder title = new StringBuilder();
-        boolean has = false;
-        if (s.startsWith("# ")) {
-            has = true;
-        } else if (s.startsWith("## ")) {
-            has = true;
-            title.append(" ");
-        } else if (s.startsWith("### ")) {
-            has = true;
-            title.append("  ");
-        } else if (s.startsWith("#### ")) {
-            has = true;
-            title.append("   ");
-        } else if (s.startsWith("###### ")) {
-            has = true;
-            title.append("    ");
-        } else if (s.startsWith("######## ")) {
-            has = true;
-            title.append("     ");
-        }
-        if (has) {
-            renderer.update(s, null);
-            title.append(HTMLTagParser.getTextByHTMLParser(renderer.getHtml()));
-            Hyperlink hyperlink = new Hyperlink(title.toString());
-            hyperlink.getStyleClass().add("test");
-            hyperlink.setUserData("" + lines);
-            hyperlink.setOnAction(event -> {
-                markDownEditorPane.jumpToLine(Integer.parseInt((String) hyperlink.getUserData()));
-                hyperlink.setVisited(false);
-            });
-            Platform.runLater(() -> {
-                outLine.getChildren().add(hyperlink);
-            });
+    /** 切换编辑器可见性；欢迎页在未打开文件时显示。 */
+    private void showEditor(boolean visible) {
+        editor.getNode().setVisible(visible);
+        editor.getNode().setManaged(visible);
+        if (fileContainer.getChildren().size() > 1) {
+            Node welcome = fileContainer.getChildren().get(0);
+            welcome.setVisible(!visible);
+            welcome.setManaged(!visible);
         }
     }
 
@@ -378,7 +334,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == file) {
             title.setGraphic(null);
             title.setText(null);
-            fileContainer.getChildren().remove(1);
+            showEditor(false);
             currentFile = null;
             deleteFileAction();
         }
@@ -394,9 +350,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (Arrays.stream(list).allMatch(f -> f.getAbsolutePath().equals(currentFile.getAbsolutePath()))) {
             title.setGraphic(null);
             title.setText(null);
-            if (fileContainer.getChildren().size() == 2) {
-                fileContainer.getChildren().remove(1);
-            }
+            showEditor(false);
             currentFile = null;
             deleteFileAction();
         }
@@ -445,7 +399,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public void exitApp() {
         if (currentFile != null && currentFile.exists()) {
-            markDownEditorPane.saveFile(currentFile);
+            editor.saveFile(currentFile);
         }
         Main.get().close();
         Platform.exit();
@@ -464,7 +418,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public void onSaveAction() {
         if (currentFile != null && currentFile.exists()) {
-            markDownEditorPane.saveFile(currentFile);
+            editor.saveFile(currentFile);
         }
     }
 
@@ -475,7 +429,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         copyAction.setDisable(false);
         pasteAction.setDisable(false);
         editorAction.setDisable(false);
-        eyeAction.setDisable(false);
+        sourceAction.setDisable(false);
         previewAction.setDisable(false);
         titleBar.setVisible(true);
         titleBar.setManaged(true);
@@ -491,7 +445,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         copyAction.setDisable(true);
         pasteAction.setDisable(true);
         editorAction.setDisable(true);
-        eyeAction.setDisable(true);
+        sourceAction.setDisable(true);
         previewAction.setDisable(true);
         titleBar.setVisible(false);
         titleBar.setManaged(false);
@@ -502,9 +456,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
     //关闭面板并清理一些东西
     private void clear() {
-        if (fileContainer.getChildren().size() == 2) {
-            fileContainer.getChildren().remove(1);
-        }
+        showEditor(false);
         currentFile = null;
         deleteFileAction();
         title.setText(null);
@@ -528,7 +480,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        markDownEditorPane.showFindPane();
+        findBar.show();
     }
 
     @FXML
@@ -540,19 +492,24 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     }
 
     @FXML
-    public void changeEye() {
+    public void changeSource() {
         if (currentFile == null) {
             return;
         }
         toggle.selectToggle(toggle.getToggles().get(1));
     }
 
+    /** 阅读模式：渲染排版但不接受编辑。不占分段控件，只从菜单进入。 */
     @FXML
     public void changePreview() {
         if (currentFile == null) {
             return;
         }
-        toggle.selectToggle(toggle.getToggles().get(2));
+        editor.setSourceMode(false);
+        editor.setEditable(false);
+        // 阅读模式不属于任何一个分段：清空选中态，
+        // 这样再点任一分段都会触发变更事件，不会卡在只读出不来。
+        toggle.selectToggle(null);
     }
 
     @FXML
@@ -569,7 +526,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        markDownEditorPane.getTextArea().cut();
+        editor.cut();
     }
 
     @FXML
@@ -577,7 +534,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        markDownEditorPane.getTextArea().copy();
+        editor.copy();
     }
 
     @FXML
@@ -585,7 +542,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        markDownEditorPane.getTextArea().paste();
+        editor.paste();
     }
 
 
@@ -631,7 +588,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     }
 
     @FXML
-    public void export2HTML(ActionEvent actionEvent) throws IOException {
+    public void export2HTML(ActionEvent actionEvent) {
         if (currentFile == null) {
             showError("请选择并打开一个要导出md文件");
             return;
@@ -642,116 +599,88 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (dir == null) {
             return;
         }
-        if (!dir.exists()) {
-            boolean res = dir.createNewFile();
-            if (!res) {
-                showError("文件夹创建失败");
-                return;
-            }
+        if (!dir.exists() && !dir.mkdirs()) {
+            showError("文件夹创建失败");
+            return;
         }
+        String name = currentFile.getName();
+        String baseName = name.contains(".")
+                ? name.substring(0, name.lastIndexOf('.'))
+                : name;
+        File htmlFile = new File(dir, baseName + ".html");
+        String markdown = editor.getMarkDownText();
+        Path sourceDir = currentFile.toPath().toAbsolutePath().getParent();
+
         rootPane.setCursor(Cursor.WAIT);
-        //导出并保存文件
         CompletableFuture.runAsync(() -> {
-            //创建css文件
-            File copyCssDir = new File(dir, "css");
-            copyCssDir.mkdirs();
-            File cssFile=new File(copyCssDir,"markdownpad-github.css");
-            if(cssFile.exists()){
-                cssFile.delete();
-            }
-            try (InputStream cssStream = Resource.getResource("css/markdownpad-github.css").openStream()){
-                Files.copy(cssStream, cssFile.toPath());
-            } catch (IOException e) {
-                e.printStackTrace();
-                return;
-            }
+            // 相对图片随导出一起复制，并把引用改写到 ./images/
+            File imgDir = new File(dir, "images");
+            String body = MarkdownHtmlExporter.renderBody(markdown);
+            body = exportImages(body, sourceDir, imgDir);
 
-            //导出js文件
-            try {
-                File jsDir = new File(Resource.getResource("js").toURI());
-                FileUtil.copy(jsDir,dir);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-            String name = currentFile.getName();
-            File htmlFile=new File(dir,name.substring(0, name.lastIndexOf(".")) + ".html");
-            if(!htmlFile.exists()){
-                try {
-                    boolean res=htmlFile.createNewFile();
-                    if(!res){
-                        showError("html文件创建失败");
-                        return;
-                    }
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
-            String text = markDownEditorPane.getMarkDownText();
-            CommonmarkPreviewRenderer renderer = (CommonmarkPreviewRenderer) markDownPreview.getRenderer();
-            renderer.update(text, null);
-            String content = renderer.getHtml();
-            //提取imgs
-            File imgDir=new File(dir,"images");
-            imgDir.mkdirs();
-            List<String> imgs=HTMLTagParser.getImageTag(content);
-
-            for (String img:imgs){
-                String src=HTMLTagParser.getSingleImageSrc(img);
-                if(src.isEmpty()||src.startsWith("http://")||src.startsWith("https://")){
-                    continue;
-                }
-                File imgFile=new File(currentFile.toPath().getParent().toFile(),src);
-                if(!imgFile.exists()){
-                    continue;
-                }
-                //把这个图片文件copy到相应目录下
-                try {
-                    File copyFile=new File(imgDir,imgFile.getName());
-                    if(!copyFile.exists()){
-                        Files.copy(imgFile.toPath(),copyFile.toPath());
-                    }
-                    content=content.replace(src,"./images/"+imgFile.getName());
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
-            StringBuilder html=new StringBuilder();
+            StringBuilder html = new StringBuilder();
             html.append("<!DOCTYPE html>\n");
-            html.append("<html>\n");
-            html.append("<head>\n");
-            html.append("<meta charset=\"utf-8\" />\n");
-            html.append("<title>");
-            html.append(htmlFile.getName());
-            html.append("</title>\n");
-            html.append("<link rel=\"stylesheet\" href=\"./css/markdownpad-github.css\">\n");
-            html.append("<style>\n");
-            html.append(".mwfx-editor-selection {\n");
-            html.append("  border-right: 5px solid #f47806;\n");
-            html.append("  margin-right: -5px;\n");
-            html.append("  background-color: rgb(253, 247, 241);\n");
-            html.append("}\n");
-            html.append("</style>\n");
-            html.append("<script src=\"./js/preview.js\"></script>\n");
-            html.append(WebViewPreview.prismSyntaxHighlighting(markDownEditorPane.getMarkDownAST()));
-            html.append("</head>\n");
-            html.append("<body>\n");
-            html.append(content);
-            html.append("<script>\n");
-            html.append("preview.highlightNodesAt(")
-                    .append(content.length())
-                    .append(");\n");
-            html.append("</script>\n");
-            html.append("</body>\n");
-            html.append("</html>");
+            html.append("<html>\n<head>\n<meta charset=\"utf-8\" />\n");
+            html.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n");
+            html.append("<title>").append(htmlFile.getName()).append("</title>\n");
+            html.append("<style>\n").append(MarkdownHtmlExporter.documentCss()).append("\n</style>\n");
+            html.append("</head>\n<body>\n<article class=\"markdown-body\">\n");
+            html.append(body);
+            html.append("\n</article>\n</body>\n</html>");
             try (FileWriter writer = new FileWriter(htmlFile)) {
                 writer.write(html.toString());
                 writer.flush();
             } catch (IOException e) {
                 e.printStackTrace();
+                Platform.runLater(() -> showError("HTML 导出失败: " + e.getMessage()));
             }
-        }).thenAccept(aVoid -> rootPane.setCursor(Cursor.DEFAULT));
+        }).whenComplete((aVoid, error) -> Platform.runLater(() -> rootPane.setCursor(Cursor.DEFAULT)));
+    }
 
+    /** 把 Markdown 图片复制到导出目录，并重写 HTML 中的相对路径。 */
+    private String exportImages(String body, Path sourceDir, File imgDir) {
+        if (sourceDir == null || body.isEmpty()) {
+            return body;
+        }
+        Matcher matcher = IMG_SRC.matcher(body);
+        StringBuilder result = new StringBuilder();
+        int last = 0;
+        while (matcher.find()) {
+            result.append(body, last, matcher.start());
+            last = matcher.end();
+            String src = matcher.group(2);
+            result.append(matcher.group(1)).append('"')
+                    .append(rewriteImageSrc(src, sourceDir, imgDir)).append('"');
+        }
+        result.append(body.substring(last));
+        return result.toString();
+    }
 
+    private static final Pattern IMG_SRC = Pattern.compile(
+            "(<img[^>]*?src=)\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
+
+    private String rewriteImageSrc(String src, Path sourceDir, File imgDir) {
+        if (src.startsWith("http://") || src.startsWith("https://")
+                || src.startsWith("data:") || src.startsWith("/")) {
+            return src;
+        }
+        Path imagePath = sourceDir.resolve(src).normalize();
+        if (!Files.isReadable(imagePath)) {
+            return src;
+        }
+        try {
+            if (!imgDir.isDirectory() && !imgDir.mkdirs()) {
+                return src;
+            }
+            Path target = imgDir.toPath().resolve(imagePath.getFileName().toString());
+            if (!Files.exists(target)) {
+                Files.copy(imagePath, target);
+            }
+            return "./images/" + target.getFileName();
+        } catch (IOException e) {
+            e.printStackTrace();
+            return src;
+        }
     }
 
     private void showError(String content){
