@@ -1,9 +1,13 @@
 package com.ggx.editor.editor.wysiwyg;
 
 import com.ggx.editor.utils.Range;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -14,9 +18,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import org.fxmisc.richtext.TextExt;
 
@@ -41,6 +47,15 @@ public final class BlockRenderer {
     private final double bodySize;
     private final String fontFamily;
     private final Font bodyFont;
+
+    /**
+     * 搜索命中底色。
+     *
+     * <p>{@link TextExt} 的背景色是 Java 属性，CSS 的 {@code -fx-background-color}
+     * 对它无效（实测为 {@code null}），所以只能用代码下发。只改文字颜色看不出
+     * 高亮效果，这正是“搜索没有高亮”的直接原因。</p>
+     */
+    static final Color SEARCH_HIT_BG = Color.web("#ffe9a8");
 
     /**
      * @param baseDir   文档所在目录，用于解析相对图片路径；可为 null
@@ -80,8 +95,9 @@ public final class BlockRenderer {
             case IMAGE -> imageBlock(block);
             case THEMATIC_BREAK -> thematicBreakBlock();
             case HTML -> htmlBlock(document, block);
+            case MATH -> mathBlock(document, block);
         };
-        StackPane wrapper = new StackPane(content);
+        StackPane wrapper = new HighlightPane(content);
         wrapper.setAlignment(Pos.TOP_LEFT);
         // 空白块只是一条透明的 Region；不做 pickup-on-bounds 的话
         // 鼠标点上去没有任何节点接收事件，用户就无法在空行处插入内容。
@@ -107,6 +123,67 @@ public final class BlockRenderer {
             case HEADING, SETEXT_HEADING -> new Insets(10, 16, 2, 16);
             default -> new Insets(2, 16, 2, 16);
         };
+    }
+
+    /**
+     * 静态视图的块容器，在内容下方垫一层 Canvas 画搜索命中底色。
+     *
+     * <p>为什么不用 {@code TextExt.setBackgroundColor}：这个属性只有 RichTextFX
+     * 自己的 {@code TextFlowExt} 才会绘制，普通 {@code TextFlow} 完全忽略它。
+     * 实测静态视图里把背景色设成 {@code #ffe9a8} 后，截图里黄色像素为 0；
+     * 同样代码在编辑控件里却有 338 个像素——因为编辑控件内部用的是 TextFlowExt。
+     * 所以静态视图只能自己画。</p>
+     *
+     * <p>只在布局后重绘，不改动文本节点本身，因此不影响排版与点击。<p>
+     */
+    private static final class HighlightPane extends StackPane {
+
+        private final Canvas canvas = new Canvas();
+
+        HighlightPane(Node content) {
+            super(content);
+            canvas.setManaged(false);
+            canvas.setMouseTransparent(true);
+            getChildren().add(0, canvas);
+        }
+
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            repaint();
+        }
+
+        private void repaint() {
+            double width = getWidth() - getInsets().getLeft() - getInsets().getRight();
+            double height = getHeight() - getInsets().getTop() - getInsets().getBottom();
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            if (canvas.getWidth() != width || canvas.getHeight() != height) {
+                canvas.setWidth(width);
+                canvas.setHeight(height);
+            }
+            double x0 = getInsets().getLeft();
+            double y0 = getInsets().getTop();
+            GraphicsContext g = canvas.getGraphicsContext2D();
+            g.clearRect(0, 0, width, height);
+            g.setFill(SEARCH_HIT_BG);
+            paint(g, this, x0, y0);
+        }
+
+        private void paint(GraphicsContext g, Node node, double x0, double y0) {
+            if (node instanceof Text text
+                    && text.getStyleClass().contains("md-search-hit")
+                    && text.getText() != null && !text.getText().isEmpty()) {
+                Bounds b = sceneToLocal(text.localToScene(text.getBoundsInLocal()));
+                g.fillRect(b.getMinX() - x0, b.getMinY() - y0, b.getWidth(), b.getHeight());
+            }
+            if (node instanceof Parent parent) {
+                for (Node child : parent.getChildrenUnmodifiable()) {
+                    paint(g, child, x0, y0);
+                }
+            }
+        }
     }
 
     private Node blankBlock() {
@@ -389,15 +466,91 @@ public final class BlockRenderer {
             if (text.isEmpty()) {
                 continue;
             }
+            // 公式渲染成图片；渲染失败（LaTeX 写错）时退回显示原文，
+            // 编辑器的内容不会因为一个写错的公式而消失。
+            if (span.styles().contains(InlineMarkdown.Style.MATH)) {
+                flow.getChildren().add(mathNode(text, baseFont.getSize()));
+                continue;
+            }
             TextExt node = new TextExt(text);
             node.setFont(fontFor(span, baseFont));
             applyStyle(node, span);
-            if (isSearchHit(globalOffset + span.start(), globalOffset + span.end())) {
-                node.getStyleClass().add("md-search-hit");
+            // 搜索命中必须按字符切分：整段套一个样式类会把整行都染色，
+            // 用户看不到“命中的是哪几个字”。
+            int globalStart = globalOffset + span.start();
+            for (int[] run : splitByHits(text, globalStart, searchHits)) {
+                TextExt runNode;
+                if (run[0] == 0 && run[1] == text.length()) {
+                    runNode = node;
+                } else {
+                    runNode = new TextExt(text.substring(run[0], run[1]));
+                    runNode.setFont(node.getFont());
+                    runNode.getStyleClass().addAll(node.getStyleClass());
+                }
+                if (run[2] == 1) {
+                    runNode.getStyleClass().add("md-search-hit");
+                }
+                flow.getChildren().add(runNode);
             }
-            flow.getChildren().add(node);
         }
         return flow;
+    }
+
+    /** 单个行内公式：优先画图，失败则把原文当普通文字显示。 */
+    private Node mathNode(String latex, double fontSize) {
+        Image image = MathRenderer.render(latex, fontSize);
+        if (image == null) {
+            TextExt raw = new TextExt("$" + latex + "$");
+            raw.getStyleClass().addAll("md-textflow", "md-math-error");
+            return raw;
+        }
+        ImageView view = new ImageView(image);
+        view.getStyleClass().add("md-math-inline");
+        view.setPreserveRatio(true);
+        // 略微上提，让公式基线与正文视觉上对齐
+        view.setTranslateY(-Math.max(1, fontSize * 0.12));
+        return view;
+    }
+
+    /** 独占公式块 {@code $$ ... $$}。 */
+    private Node mathBlock(MarkdownDocument document, MarkdownBlock block) {
+        String latex = mathSource(document, block);
+        Image image = MathRenderer.render(latex, bodySize * 1.15);
+        if (image == null) {
+            // 写错/未闭合：原样展示，方便用户直接排查源码
+            Label raw = new Label("$$ " + latex + " $$");
+            raw.getStyleClass().add("md-math-error");
+            raw.setWrapText(true);
+            return raw;
+        }
+        ImageView view = new ImageView(image);
+        view.setPreserveRatio(true);
+        view.setSmooth(true);
+        StackPane holder = new StackPane(view);
+        holder.setAlignment(Pos.CENTER);
+        holder.getStyleClass().add("md-math-block");
+        return holder;
+    }
+
+    /** 取出公式块内部的 LaTeX（剔除 {@code $$} 定界符）。 */
+    private static String mathSource(MarkdownDocument document, MarkdownBlock block) {
+        StringBuilder sb = new StringBuilder();
+        for (int line = block.startLine(); line <= block.endLine(); line++) {
+            if (line > block.startLine()) {
+                sb.append('\n');
+            }
+            sb.append(document.line(line));
+        }
+        String raw = sb.toString();
+        int start = raw.indexOf("$$");
+        if (start >= 0) {
+            raw = raw.substring(start + 2);
+        }
+        int end = raw.lastIndexOf("$$");
+        if (end >= 0) {
+            raw = raw.substring(0, end);
+        }
+        return raw.trim();
     }
 
     /** 正文默认字号；标题按相对比例缩放，设置里改字号时整体等比变化。 */
@@ -453,13 +606,42 @@ public final class BlockRenderer {
         return kind.equals("mono") ? "Monospaced" : Font.getDefault().getFamily();
     }
 
-    private boolean isSearchHit(int start, int end) {
-        for (Range hit : searchHits) {
-            if (start < hit.end && end > hit.start) {
-                return true;
+    /**
+     * 把一段文本按搜索命中切成连续子段，每段是 {@code {localStart, localEnd, isHit}}。
+     *
+     * <p>只输出变化处的边界，所以没有命中时整段只占一个元素；
+     * 命中区间超出本段的部分会被截断，跨度跨段时两侧各自着色。</p>
+     */
+    static List<int[]> splitByHits(String text, int globalStart, List<Range> hits) {
+        int length = text.length();
+        if (length == 0) {
+            return List.of();
+        }
+        boolean[] marked = new boolean[length];
+        boolean any = false;
+        for (Range hit : hits) {
+            int from = Math.max(hit.start, globalStart);
+            int to = Math.min(hit.end, globalStart + length);
+            if (to <= from) {
+                continue;
+            }
+            for (int i = from - globalStart; i < to - globalStart; i++) {
+                marked[i] = true;
+                any = true;
             }
         }
-        return false;
+        if (!any) {
+            return List.of(new int[]{0, length, 0});
+        }
+        List<int[]> runs = new ArrayList<>();
+        int runStart = 0;
+        for (int i = 1; i <= length; i++) {
+            if (i == length || marked[i] != marked[runStart]) {
+                runs.add(new int[]{runStart, i, marked[runStart] ? 1 : 0});
+                runStart = i;
+            }
+        }
+        return runs;
     }
 
     private static void applyStyle(TextExt node, InlineMarkdown.Span span) {
@@ -472,6 +654,7 @@ public final class BlockRenderer {
                 case LINK -> node.getStyleClass().add("md-link");
                 case IMAGE -> node.getStyleClass().add("md-link");
                 case ESCAPED -> node.getStyleClass().add("md-escaped");
+                case MATH -> node.getStyleClass().add("md-math");
                 case TEXT -> {
                 }
             }

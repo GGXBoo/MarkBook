@@ -17,6 +17,8 @@ public final class MarkdownBlocks {
 
     private static final Pattern ATX = Pattern.compile("^ {0,3}(#{1,6})(?:[ \\t]+(.*?))?[ \\t]*$");
     private static final Pattern FENCE = Pattern.compile("^ {0,3}(`{3,}|~{3,})(.*)$");
+    /** 公式块起始：行首（最多 3 个空格）的 {@code $$}。 */
+    private static final Pattern MATH_FENCE = Pattern.compile("^ {0,3}\\$\\$(.*)$");
     private static final Pattern HR = Pattern.compile(
             "^ {0,3}(?:(?:\\*[ \\t]*){3,}|(?:-[ \\t]*){3,}|(?:_[ \\t]*){3,})$");
     private static final Pattern SETEXT = Pattern.compile("^ {0,3}(=+|-+)[ \\t]*$");
@@ -90,6 +92,19 @@ public final class MarkdownBlocks {
                 blocks.add(MarkdownBlock.thematicBreak(i));
                 i++;
                 continue;
+            }
+
+            // $$ ... $$ 公式块：必须排在段落之前，否则会被当成普通段落。
+            // 单行写法（$$E=mc^2$$）与多行写法都支持。
+            Matcher math = MATH_FENCE.matcher(line);
+            if (math.matches()) {
+                int end = mathBlockEnd(lines, i, math.group(1));
+                if (end >= 0) {
+                    blocks.add(MarkdownBlock.math(i, end, "$$"));
+                    i = end + 1;
+                    continue;
+                }
+                // 没有闭合：当作普通段落，避免一个写错的 $$ 吞掉后文
             }
 
             m = ATX.matcher(line);
@@ -174,6 +189,31 @@ public final class MarkdownBlocks {
             }
         }
         return true;
+    }
+
+    /**
+     * 定位 {@code $$} 公式块的末行。
+     *
+     * <p>三种写法都要支持：</p>
+     * <ul>
+     *   <li>单行闭合：{@code $$E=mc^2$$}</li>
+     *   <li>跨行闭合：起始行只有 {@code $$}，之后某行出现 {@code $$}</li>
+     *   <li>未闭合：返回 {@code -1}，调用方退回去按普通段落处理。
+     *       直接把后文全部吃成公式很容易因一个笔误吞掉整篇内容。</li>
+     * </ul>
+     */
+    private static int mathBlockEnd(List<String> lines, int start, String restAfterOpen) {
+        // 起始行内就有收尾的 $$，说明单行写完
+        String trimmed = restAfterOpen == null ? "" : restAfterOpen;
+        if (trimmed.contains("$$")) {
+            return start;
+        }
+        for (int j = start + 1; j < lines.size(); j++) {
+            if (lines.get(j).contains("$$")) {
+                return j;
+            }
+        }
+        return -1;
     }
 
     private static boolean isTableStart(List<String> lines, int i) {

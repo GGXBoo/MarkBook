@@ -865,8 +865,20 @@ public class WysiwygEditorPane {
         for (int i = 0; i < area.getParagraphs().size(); i++) {
             int paragraphStart = area.getAbsolutePosition(i, 0);
             String paragraphText = area.getParagraph(i).getText();
-            Collection<String> blockClasses =
-                    paragraphClassesFor(blockAtLocalOffset(editor.startOffset, paragraphStart));
+            MarkdownBlock paragraphBlock =
+                    blockAtLocalOffset(editor.startOffset, paragraphStart);
+            Collection<String> blockClasses = paragraphClassesFor(paragraphBlock);
+
+            // 公式块的 $$ 定界符通常跨行（$$\n...\n$$），逐段的单行解析
+            // 配不上定界符，结果 $$ 不淡化、内容也没有公式配色。
+            // 这里整块按公式处理：$$ 当标记淡化，其余都是 LaTeX。
+            if (paragraphBlock.type() == MarkdownBlock.Type.MATH) {
+                if (!paragraphText.isEmpty()) {
+                    styleMathParagraph(area, paragraphText, paragraphStart);
+                }
+                area.setParagraphStyle(i, Collections.emptyList());
+                continue;
+            }
 
             // 空段没有字符可样式化，挂段落样式即可
             if (!paragraphText.isEmpty()) {
@@ -876,11 +888,19 @@ public class WysiwygEditorPane {
                     builder.add(blockClasses, paragraphText.length());
                 } else {
                     for (InlineMarkdown.Span span : spans) {
-                        List<String> classes = new ArrayList<>(
-                                classesFor(span, editor.startOffset + paragraphStart));
-                        classes.addAll(blockClasses);
-                        builder.add(classes.isEmpty() ? Collections.emptyList() : classes,
-                                span.end() - span.start());
+                        // 搜索命中按字符切分，而不是整段染色：
+                        // 否则整行都会被标成命中，看不出命中的是哪几个字。
+                        String spanText = span.text(paragraphText);
+                        int globalStart = editor.startOffset + paragraphStart + span.start();
+                        for (int[] run : BlockRenderer.splitByHits(spanText, globalStart, searchHits)) {
+                            List<String> classes = new ArrayList<>(classesFor(span));
+                            classes.addAll(blockClasses);
+                            if (run[2] == 1) {
+                                classes.add("md-search-hit");
+                            }
+                            builder.add(classes.isEmpty() ? Collections.emptyList() : classes,
+                                    run[1] - run[0]);
+                        }
                     }
                 }
                 try {
@@ -895,7 +915,33 @@ public class WysiwygEditorPane {
         }
     }
 
-    private Collection<String> classesFor(InlineMarkdown.Span span, int baseOffset) {
+    /** 编辑态的公式行：{@code $$} 定界符淡化，其余内容按 LaTeX 显示。 */
+    private void styleMathParagraph(StyleClassedTextArea area, String text, int paragraphStart) {
+        StyleSpansBuilder<Collection<String>> builder = new StyleSpansBuilder<>();
+        int i = 0;
+        while (i < text.length()) {
+            int next = text.indexOf("$$", i);
+            if (next < 0) {
+                builder.add(List.of("md-math"), text.length() - i);
+                break;
+            }
+            if (next > i) {
+                builder.add(List.of("md-math"), next - i);
+            }
+            builder.add(List.of("md-marker"), 2);
+            i = next + 2;
+        }
+        if (i == 0 && text.isEmpty()) {
+            return;
+        }
+        try {
+            area.setStyleSpans(paragraphStart, builder.create());
+        } catch (IllegalArgumentException ex) {
+            // 单段样式失败不牵连其他段落
+        }
+    }
+
+    private Collection<String> classesFor(InlineMarkdown.Span span) {
         if (span.marker()) {
             return List.of("md-marker");
         }
@@ -908,23 +954,32 @@ public class WysiwygEditorPane {
                 case CODE -> classes.add("md-code-inline");
                 case LINK, IMAGE -> classes.add("md-link");
                 case ESCAPED -> classes.add("md-escaped");
+                case MATH -> {
+                    // 编辑态保留 LaTeX 原文可改；淡化标记靠 md-math 区分
+                    classes.add("md-math");
+                }
                 case TEXT -> {
                 }
             }
         }
-        if (isSearchHit(baseOffset + span.start(), baseOffset + span.end())) {
-            classes.add("md-search-hit");
-        }
         return classes.isEmpty() ? Collections.emptyList() : classes;
     }
 
-    private boolean isSearchHit(int start, int end) {
-        for (Range hit : searchHits) {
-            if (start < hit.end && end > hit.start) {
-                return true;
+    /**
+     * 给编辑控件里已存在的命中文字补底色。
+     *
+     * <p>{@link org.fxmisc.richtext.TextExt} 的背景色是 Java 属性，
+     * CSS 的 {@code -fx-background-color} 对它无效（实测为 null），
+     * 只能等节点创建后直接下发。文本变化会重建节点，所以每次
+     * 应用样式后都要补一次。</p>
+     */
+    private void paintSearchHitBackground(StyleClassedTextArea area) {
+        for (var node : area.lookupAll(".md-search-hit")) {
+            if (node instanceof org.fxmisc.richtext.TextExt text
+                    && !BlockRenderer.SEARCH_HIT_BG.equals(text.getBackgroundColor())) {
+                text.setBackgroundColor(BlockRenderer.SEARCH_HIT_BG);
             }
         }
-        return false;
     }
 
     private static Collection<String> paragraphClassesFor(MarkdownBlock block) {
@@ -1031,7 +1086,15 @@ public class WysiwygEditorPane {
         private MarkdownBlock block;
         private final int startOffset;
         private int length;
-        private final StyleClassedTextArea area = new StyleClassedTextArea();
+        private final StyleClassedTextArea area = new StyleClassedTextArea() {
+            @Override
+            protected void layoutChildren() {
+                super.layoutChildren();
+                // setStyleSpans 只登记样式类，真正创建 Text 节点发生在布局阶段，
+                // 所以底色必须在布局后补；滚动、重排都会走到这里，不会漏。
+                paintSearchHitBackground(this);
+            }
+        };
         private final StackPane container = new StackPane();
 
         private BlockEditor(int index, MarkdownBlock block, int startOffset, int length, Insets padding) {

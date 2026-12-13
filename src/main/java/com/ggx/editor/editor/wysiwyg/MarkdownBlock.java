@@ -37,7 +37,9 @@ public final class MarkdownBlock {
         /** 分割线 */
         THEMATIC_BREAK,
         /** 原始 HTML 块 */
-        HTML;
+        HTML,
+        /** 独占的公式块：{@code $$ ... $$}，可跨多行 */
+        MATH;
 
         public boolean isList() {
             return this == BULLET_ITEM || this == ORDERED_ITEM || this == TASK_ITEM;
@@ -132,6 +134,15 @@ public final class MarkdownBlock {
 
     public static MarkdownBlock html(int startLine, int endLine) {
         return new MarkdownBlock(Type.HTML, startLine, endLine, 0, "", false, "", "",
+                Collections.emptyList(), "", "");
+    }
+
+    /**
+     * 公式块。{@code fence} 记录定界符（目前为 {@code $$}），
+     * 供渲染时判断首尾是否需要剔除。
+     */
+    public static MarkdownBlock math(int startLine, int endLine, String fence) {
+        return new MarkdownBlock(Type.MATH, startLine, endLine, 0, "", false, fence, "",
                 Collections.emptyList(), "", "");
     }
 

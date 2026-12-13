@@ -36,7 +36,7 @@ import java.util.Set;
 public final class InlineMarkdown {
 
     public enum Style {
-        TEXT, STRONG, EM, CODE, DEL, LINK, IMAGE, ESCAPED
+        TEXT, STRONG, EM, CODE, DEL, LINK, IMAGE, ESCAPED, MATH
     }
 
     /** 一段带样式的连续字符。 */
@@ -105,8 +105,83 @@ public final class InlineMarkdown {
     }
 
     public static List<Span> parse(String text) {
-        List<Span> spans = new ArrayList<>();
         if (text == null || text.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<int[]> mathRanges = findMathRanges(text);
+        if (mathRanges.isEmpty()) {
+            return normalize(parseWhole(text), text.length());
+        }
+        // 公式区域先“等长掩码”再交给 flexmark：
+        // 1) 不掩码的话，flexmark 会把公式里的 _ ^ * 当成强调或转义，公式面目全非；
+        // 2) 不能把公式直接切掉分段解析，否则 **a $x$ b** 这种跨公式的强调
+        //    会在分段后配不上对，整个加粗就没了。
+        // 掩码保持字符数不变，跨度偏移因此仍与原文本一一对应。
+        List<Span> base = parseWhole(maskMath(text, mathRanges));
+        return normalize(overlayMath(base, text.length(), mathRanges), text.length());
+    }
+
+    /** 把公式区域换成等长的中性字母，保留换行以免行数变化。 */
+    private static String maskMath(String text, List<int[]> ranges) {
+        char[] chars = text.toCharArray();
+        for (int[] range : ranges) {
+            for (int i = range[0]; i < range[3] && i < chars.length; i++) {
+                if (chars[i] != '\n') {
+                    chars[i] = 'a';
+                }
+            }
+        }
+        return new String(chars);
+    }
+
+    /**
+     * 用掩码解析出的跨度作底，再把公式区域覆盖成
+     * 定界符（标记）+ LaTeX 内容（{@link Style#MATH}）。
+     */
+    private static List<Span> overlayMath(List<Span> base, int length, List<int[]> ranges) {
+        List<Span> out = new ArrayList<>();
+        int index = 0;
+        for (int[] range : ranges) {
+            index = copyUntil(base, out, index, range[0]);
+            if (range[1] > range[0]) {
+                out.add(new Span(range[0], range[1], EnumSet.noneOf(Style.class), true));
+            }
+            if (range[2] > range[1]) {
+                out.add(new Span(range[1], range[2], EnumSet.of(Style.MATH), false));
+            }
+            if (range[3] > range[2]) {
+                out.add(new Span(range[2], range[3], EnumSet.noneOf(Style.class), true));
+            }
+        }
+        copyUntil(base, out, index, length);
+        return out;
+    }
+
+    /** 从 {@code index} 起，把起点小于 {@code limit} 的跨度裁剪后拷入，返回新的游标。 */
+    private static int copyUntil(List<Span> base, List<Span> out, int index, int limit) {
+        while (index < base.size()) {
+            Span span = base.get(index);
+            if (span.start() >= limit) {
+                break;
+            }
+            int end = Math.min(span.end(), limit);
+            if (end > span.start()) {
+                out.add(new Span(span.start(), end, span.styles(), span.marker()));
+            }
+            if (span.end() > limit) {
+                // 跨度跨过边界：保留剩余部分，下一次继续处理
+                base.set(index, new Span(limit, span.end(), span.styles(), span.marker()));
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /** 整段交给 flexmark 的行内解析。 */
+    private static List<Span> parseWhole(String text) {
+        List<Span> spans = new ArrayList<>();
+        if (text.isEmpty()) {
             return spans;
         }
         Node root;
@@ -114,7 +189,127 @@ public final class InlineMarkdown {
             root = PARSER.parse(text);
         }
         collect(root, EnumSet.noneOf(Style.class), spans);
-        return normalize(spans, text.length());
+        return spans;
+    }
+
+    /**
+     * 找出所有公式区域，返回 {@code {start, contentStart, contentEnd, end}}。
+     *
+     * <p>识别规则：</p>
+     * <ul>
+     *   <li>{@code $$...$$} 优先，可跨行，用于行内也能用的显示公式；</li>
+     *   <li>{@code $...$} 为行内公式，不跨行；紧跟空白或紧接空白的不算，
+     *       避免把“$5 和 $10”这类金额误判为公式；</li>
+     *   <li>反斜杠转义的 {@code \$} 不算定界符。</li>
+     * </ul>
+     */
+    static List<int[]> findMathRanges(String text) {
+        List<int[]> ranges = new ArrayList<>();
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            char c = text.charAt(i);
+            if (c == '\\') {
+                i += 2;
+                continue;
+            }
+            if (c != '$') {
+                i++;
+                continue;
+            }
+            // $$ ... $$
+            if (i + 1 < n && text.charAt(i + 1) == '$') {
+                int close = indexOfDoubleDollar(text, i + 2);
+                if (close >= 0 && close > i + 2) {
+                    ranges.add(new int[]{i, i + 2, close, close + 2});
+                    i = close + 2;
+                    continue;
+                }
+                i += 2;
+                continue;
+            }
+            // $ ... $
+            if (i + 1 >= n || Character.isWhitespace(text.charAt(i + 1))) {
+                i++;
+                continue;
+            }
+            int close = -1;
+            for (int j = i + 1; j < n; j++) {
+                char cj = text.charAt(j);
+                if (cj == '\n') {
+                    break;
+                }
+                if (cj == '\\') {
+                    j++;
+                    continue;
+                }
+                if (cj == '$') {
+                    if (!Character.isWhitespace(text.charAt(j - 1))) {
+                        close = j;
+                    }
+                    break;
+                }
+            }
+            if (close > i + 1 && plausibleInlineMath(text, i + 1, close)) {
+                ranges.add(new int[]{i, i + 1, close, close + 1});
+                i = close + 1;
+            } else {
+                i++;
+            }
+        }
+        return ranges;
+    }
+
+    /**
+     * 行内公式的语义兜底：内容里出现中文或全角标点就不当公式。
+     *
+     * <p>中文排版里 {@code $} 很少成对出现，但一句话里出现两个金额时
+     * （如“价格 $5 和 $10”），朴素的配对规则会把中间整段中文当成公式，
+     * 结果吞掉正文。LaTeX 公式内容几乎都是 ASCII 命令与符号，
+     * 因此用这条规则挡住误判；确实需要中文的公式改用 {@code $$...$$}。</p>
+     */
+    private static boolean plausibleInlineMath(String text, int start, int end) {
+        for (int i = start; i < end && i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (isCjkOrFullWidth(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isCjkOrFullWidth(char c) {
+        if (c >= '\u4e00' && c <= '\u9fff') {
+            return true;
+        }
+        // 扩展 A/B 区、注音、兼容汉字
+        if (c >= '\u3400' && c <= '\u4dbf') {
+            return true;
+        }
+        if (c >= '\uf900' && c <= '\ufaff') {
+            return true;
+        }
+        // 中文标点、全角字符、全角空格
+        return c >= '\u3000' && c <= '\u303f'
+                || c >= '\uff00' && c <= '\uffef';
+    }
+
+    private static int indexOfDoubleDollar(String text, int from) {
+        for (int j = from; j + 1 < text.length(); j++) {
+            if (text.charAt(j) == '\\') {
+                j++;
+                continue;
+            }
+            if (text.charAt(j) == '$' && text.charAt(j + 1) == '$') {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    /** 公式区域的 LaTeX 源码（不含定界符）；不是公式返回 null。 */
+    public static String mathSource(String text, Span span) {
+        return text.substring(span.start(), span.end());
     }
 
     /** 渲染后的可见文本（去掉所有标记字符）。 */

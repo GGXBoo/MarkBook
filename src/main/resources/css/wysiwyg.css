@@ -98,6 +98,9 @@
     -fx-fill: #b33771;
 }
 
+/* 搜索命中：文字颜色在这里，底色由代码下发。
+   TextExt 的背景色是 Java 属性，-fx-background-color 对它无效（实测为 null），
+   所以底色只能在 BlockRenderer / WysiwygEditorPane 里用 setBackgroundColor 设置。 */
 .md-search-hit {
     -fx-fill: #7a4a00;
 }
@@ -241,6 +244,35 @@
 
 .md-editor-area .md-code-para {
     -fx-background-color: -md-surface-2;
+}
+
+/*---- 数学公式 ----*/
+
+/* 独占公式块：居中显示，左右留白，不参与正文行高 */
+.md-math-block {
+    -fx-padding: 8 0;
+}
+
+/* 行内公式按图片高度排版，不让 TextFlow 把它拉满一行 */
+.md-math-inline {
+    -fx-padding: 0 2;
+}
+
+/* 公式写错时退回显示原文：用等宽 + 警示色，方便一眼看出问题 */
+.md-math-error {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
+    -fx-font-size: 13px;
+    -fx-text-fill: #b45309;
+    /* Label 用 -fx-text-fill，TextExt(Text) 只认 -fx-fill，两个都写 */
+    -fx-fill: #b45309;
+    -fx-background-color: #fef3c7;
+    -fx-padding: 6 10;
+    -fx-background-radius: 4;
+}
+
+/* 编辑态的公式源码：保留可编辑，用弱化配色区别于普通文字 */
+.md-editor-area .md-math {
+    -fx-fill: #7c3aed;
 }
 
 /*---- 源码模式 ----*/
