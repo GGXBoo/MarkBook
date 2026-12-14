@@ -10,6 +10,7 @@ import com.ggx.editor.fileos.FileMonitor;
 import com.ggx.editor.interfaces.TreeListAction;
 import com.ggx.editor.options.Options;
 import com.ggx.editor.utils.FileUtil;
+import com.ggx.editor.widget.RatioSplitPane;
 import com.ggx.editor.widget.TextFieldTreeCellImpl;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
@@ -53,7 +54,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public StackPane fileContainer;
     @FXML
-    public SplitPane splitePane;
+    public RatioSplitPane splitePane;
     @FXML
     public VBox jfxHamburger;
     @FXML
@@ -136,7 +137,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (!hasWorkspace()) {
             splitePane.getItems().remove(leftPane);
         } else {
-            splitePane.setDividerPositions(SIDEBAR_DIVIDER);
+            splitePane.setRatio(SIDEBAR_DIVIDER);
         }
         openFolderButton.setVisible(!hasWorkspace());
         openFolderButton.setManaged(!hasWorkspace());
@@ -219,13 +220,13 @@ public class MainController implements Initializable, TreeListAction, Runnable {
             splitePane.getItems().remove(0);
         } else {
             splitePane.getItems().add(0, leftPane);
-            splitePane.setDividerPositions(SIDEBAR_DIVIDER);
+            splitePane.setRatio(SIDEBAR_DIVIDER);
         }
         updateWelcomeText();
 
     }
 
-    /** 侧边栏分隔条位置 */
+    /** 侧边栏分隔条位置（占窗口宽度的比例） */
     private static final double SIDEBAR_DIVIDER = 0.18;
 
     private boolean hasWorkspace() {
@@ -263,7 +264,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (!splitePane.getItems().contains(leftPane)) {
             splitePane.getItems().add(0, leftPane);
         }
-        splitePane.setDividerPositions(SIDEBAR_DIVIDER);
+        splitePane.setRatio(SIDEBAR_DIVIDER);
         openFolderButton.setVisible(false);
         openFolderButton.setManaged(false);
         updateWelcomeText();

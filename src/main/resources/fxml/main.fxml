@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import com.ggx.editor.widget.RatioSplitPane?>
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.image.*?>
@@ -162,7 +163,7 @@
             </MenuBar>
         </top>
         <center>
-            <SplitPane fx:id="splitePane" BorderPane.alignment="CENTER">
+            <RatioSplitPane fx:id="splitePane" BorderPane.alignment="CENTER">
                 <BorderPane fx:id="leftPane" styleClass="side-pane">
                     <fx:define>
                         <ToggleGroup fx:id="menuToggle"/>
@@ -280,7 +281,7 @@
 
                     </right>
                 </BorderPane>
-            </SplitPane>
+            </RatioSplitPane>
         </center>
         <bottom>
         </bottom>

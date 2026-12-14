@@ -8,6 +8,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.effect.BlendMode;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -144,12 +145,21 @@ public final class BlockRenderer {
             super(content);
             canvas.setManaged(false);
             canvas.setMouseTransparent(true);
-            getChildren().add(0, canvas);
+            // Canvas 必须盖在内容之上：表格、表头单元格有完全不透明的底色，
+            // 垫在下层的高亮会被整片盖住（实测表格里命中无黄底，其余块正常）。
+            // 叠在上层也不能遮挡文字，所以用 MULTIPLY 混合：
+            // 白底 × 黄 = 黄（看到高亮），深色文字 × 黄 仍为深色（不遮字）。
+            canvas.setBlendMode(BlendMode.MULTIPLY);
+            getChildren().add(canvas);
         }
 
         @Override
         protected void layoutChildren() {
             super.layoutChildren();
+            // Canvas 是 unmanaged 子节点，StackPane 不会给它定位（layoutX/Y 恒为 0）。
+            // 不手动定位的话，内容区原点与 Canvas 原点差一个内边距，
+            // 高亮会整体向左/向上偏移（实测偏 16px / 2px）。
+            canvas.relocate(getInsets().getLeft(), getInsets().getTop());
             repaint();
         }
 
@@ -319,11 +329,15 @@ public final class BlockRenderer {
             return new Label(String.join("\n", rows));
         }
         List<String> header = splitRow(rows.get(0));
+        List<Integer> headerOffsets = splitRowOffsets(rows.get(0));
         List<String> alignments = block.tableAlignments();
         int columns = Math.max(header.size(), alignments.size());
+        int headerLineStart = document.lineStart(block.startLine());
         for (int column = 0; column < columns; column++) {
             String text = column < header.size() ? header.get(column) : "";
-            TextFlow cell = inlineFlow(text, 0);
+            // 单元格偏移必须换算成文档全局偏移，否则搜索命中会标错位置
+            int cellOffset = headerLineStart + cellStart(headerOffsets, column);
+            TextFlow cell = inlineFlow(text, cellOffset);
             cell.getStyleClass().add("md-th");
             StackPane holder = new StackPane(cell);
             holder.getStyleClass().addAll("md-cell", "md-cell-header");
@@ -333,9 +347,12 @@ public final class BlockRenderer {
         int rowIndex = 1;
         for (int i = 2; i < rows.size(); i++) {
             List<String> cells = splitRow(rows.get(i));
+            List<Integer> cellOffsets = splitRowOffsets(rows.get(i));
+            int lineStart = document.lineStart(block.startLine() + i);
             for (int column = 0; column < columns; column++) {
                 String text = column < cells.size() ? cells.get(column) : "";
-                TextFlow cell = inlineFlow(text, 0);
+                int cellOffset = lineStart + cellStart(cellOffsets, column);
+                TextFlow cell = inlineFlow(text, cellOffset);
                 StackPane holder = new StackPane(cell);
                 holder.getStyleClass().add("md-cell");
                 holder.setAlignment(alignmentOf(alignments, column));
@@ -762,28 +779,84 @@ public final class BlockRenderer {
     }
 
     static List<String> splitRow(String line) {
-        String s = line.trim();
-        if (s.startsWith("|")) {
-            s = s.substring(1);
-        }
-        if (s.endsWith("|")) {
-            s = s.substring(0, s.length() - 1);
-        }
         List<String> cells = new ArrayList<>();
+        for (String[] cell : splitRowCells(line)) {
+            cells.add(cell[0]);
+        }
+        return cells;
+    }
+
+    /**
+     * 拆表格行，返回每个单元格的 {@code {text, startOffset}}。
+     *
+     * <p>偏移是单元格文本在<b>该行内</b>的起始位置（已跳过首尾空白），
+     * 调用方再加上行首的全局偏移即可得到文档全局偏移。搜索命中靠它定位，
+     * 早先固定传 0 会让表格里高亮到完全不相干的位置。</p>
+     */
+    static List<String[]> splitRowCells(String line) {
+        List<String[]> cells = new ArrayList<>();
+        int i = 0;
+        int n = line.length();
+        // 跳过前导空白与可选的首个 |
+        while (i < n && Character.isWhitespace(line.charAt(i))) {
+            i++;
+        }
+        if (i < n && line.charAt(i) == '|') {
+            i++;
+        }
         StringBuilder current = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '\\' && i + 1 < s.length() && s.charAt(i + 1) == '|') {
+        int cellBegin = i;
+        while (i < n) {
+            char c = line.charAt(i);
+            if (c == '\\' && i + 1 < n && line.charAt(i + 1) == '|') {
                 current.append('|');
-                i++;
+                i += 2;
             } else if (c == '|') {
-                cells.add(current.toString().trim());
+                cells.add(trimmed(current, cellBegin));
                 current.setLength(0);
+                i++;
+                cellBegin = i;
             } else {
                 current.append(c);
+                i++;
             }
         }
-        cells.add(current.toString().trim());
+        // 末尾的 | 会产生一个空单元格，丢弃
+        String tail = current.toString();
+        if (!tail.isBlank() || cellBegin < n) {
+            cells.add(trimmed(current, cellBegin));
+        }
+        if (!cells.isEmpty() && cells.get(cells.size() - 1)[0].isEmpty() && tail.isBlank()) {
+            cells.remove(cells.size() - 1);
+        }
         return cells;
+    }
+
+    /** 去除首尾空白，并把起始偏移推进到第一个非空白字符。 */
+    private static String[] trimmed(StringBuilder raw, int startOffset) {
+        String text = raw.toString();
+        int lead = 0;
+        while (lead < text.length() && Character.isWhitespace(text.charAt(lead))) {
+            lead++;
+        }
+        int end = text.length();
+        while (end > lead && Character.isWhitespace(text.charAt(end - 1))) {
+            end--;
+        }
+        return new String[]{text.substring(lead, end), String.valueOf(startOffset + lead)};
+    }
+
+    /** 拆表格行，只返回每个单元格的行内起始偏移。 */
+    static List<Integer> splitRowOffsets(String line) {
+        List<Integer> offsets = new ArrayList<>();
+        for (String[] cell : splitRowCells(line)) {
+            offsets.add(Integer.parseInt(cell[1]));
+        }
+        return offsets;
+    }
+
+    /** 取第 column 个单元格的行内起始偏移；越界时回到行首。 */
+    private static int cellStart(List<Integer> offsets, int column) {
+        return column >= 0 && column < offsets.size() ? offsets.get(column) : 0;
     }
 }
