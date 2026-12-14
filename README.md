@@ -28,7 +28,7 @@
 RichTextFX 编辑控件（显示淡化标记）。块的渲染永不改写文本，
 因此内存中的文档始终是原始 Markdown。
 
-相关代码在 `src/main/java/com/ggx/editor/editor/wysiwyg/`。
+相关代码在 `src/main/java/com/ggx/markbook/editor/wysiwyg/`。
 
 ## 构建与运行
 

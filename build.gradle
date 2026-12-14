@@ -4,7 +4,7 @@ plugins {
     id 'org.openjfx.javafxplugin' version '0.1.0'
 }
 
-group = 'com.ggx.editor'
+group = 'com.ggx.markbook'
 version = '1.0-SNAPSHOT'
 
 repositories {
@@ -28,7 +28,7 @@ javafx {
 }
 
 application {
-    mainClass = 'com.ggx.editor.Main'
+    mainClass = 'com.ggx.markbook.Main'
     // JDK 24+ 对 FFM 外的 native 访问开始告警（未来将默认拒绝），
     // JavaFX 的 graphics 需要 native 访问权限。
     applicationDefaultJvmArgs = [
