@@ -11,21 +11,14 @@ import com.vladsch.flexmark.ext.gfm.tasklist.TaskListItem;
 import com.vladsch.flexmark.ext.wikilink.WikiLink;
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.sequence.BasedSequence;
-import javafx.application.Platform;
-import org.fxmisc.richtext.CodeArea;
-import org.fxmisc.richtext.model.Paragraph;
-import org.fxmisc.richtext.model.StyleSpans;
-import org.fxmisc.richtext.model.StyleSpansBuilder;
-import org.fxmisc.richtext.model.TwoDimensional.Bias;
 
-import java.lang.reflect.Field;
 import java.util.*;
 
 /**
  * Markdown 语法高亮.
  *
- * 使用 flexmark-java AST.
- *
+ * 使用 flexmark-java AST 计算样式区间，不直接依赖任何编辑控件。
+ * 结果由 {@link MarkdownSourceDecorator} 转换成 RichParagraph。
  */
 public class MarkdownSyntaxHighlighter
 {
@@ -150,74 +143,64 @@ public class MarkdownSyntaxHighlighter
 		node2style.put(Abbreviation.class, StyleClass.abbr);
 	}
 
-
-	private final CodeArea textArea;
+	private final String text;
+	private final int[] lineStarts;
 	private ArrayList<StyleRange> styleRanges;
 	private ArrayList<StyleRange> lineStyleRanges;
 
-	public static void highlight(CodeArea textArea, Node astRoot, List<ExtraStyledRanges> extraStyledRanges) {
-		assert Platform.isFxApplicationThread();
-
-		assert textArea.getText().length() == textArea.getLength();
-		new MarkdownSyntaxHighlighter(textArea).highlight(astRoot, extraStyledRanges);
+	/**
+	 * 计算整篇文档的样式区间。偏移量都是原始文本中的字符偏移（包含换行符）；
+	 * 行样式区间的起止是行号（从 0 开始，不含结束行）。
+	 */
+	public static Result compute(String text, Node astRoot, List<ExtraStyledRanges> extraStyledRanges) {
+		return new MarkdownSyntaxHighlighter(text == null ? "" : text)
+				.highlight(astRoot, extraStyledRanges);
 	}
 
-	private MarkdownSyntaxHighlighter(CodeArea textArea) {
-		this.textArea = textArea;
+	private MarkdownSyntaxHighlighter(String text) {
+		this.text = text;
+		this.lineStarts = computeLineStarts(text);
 	}
 
-	private void highlight(Node astRoot, List<ExtraStyledRanges> extraStyledRanges) {
+	private static int[] computeLineStarts(String text) {
+		int lineCount = 1;
+		for (int i = 0; i < text.length(); i++) {
+			if (text.charAt(i) == '\n') {
+				lineCount++;
+			}
+		}
+		int[] starts = new int[lineCount];
+		int line = 1;
+		for (int i = 0; i < text.length(); i++) {
+			if (text.charAt(i) == '\n') {
+				starts[line++] = i + 1;
+			}
+		}
+		return starts;
+	}
 
+	private Result highlight(Node astRoot, List<ExtraStyledRanges> extraStyledRanges) {
 		styleRanges = new ArrayList<>();
 		lineStyleRanges = new ArrayList<>();
-		// visit all nodes
-		if (astRoot != null)
+		if (astRoot != null) {
 			traverse(astRoot);
+		}
 
-		// add extra styled ranges
 		if (extraStyledRanges != null) {
 			long extraStyleBits = 1L << StyleClass.values().length;
 			for (ExtraStyledRanges extraStyledRange : extraStyledRanges) {
 				for (Range extraRange : extraStyledRange.ranges) {
-				    if(extraRange!=null){
-                        addStyledRange(styleRanges, extraRange.start, extraRange.end, extraStyleBits);
-                    }
+					if (extraRange != null) {
+						addStyledRange(styleRanges, extraRange.start, extraRange.end, extraStyleBits);
+					}
 				}
 				extraStyleBits <<= 1;
 			}
-
-			// need to clear cache
+			// 额外样式的位值会改变缓存键，避免沿用旧结果
 			styleClassesCache.clear();
 		}
-		// set text styles
-		StyleSpansBuilder<Collection<String>> spansBuilder = new StyleSpansBuilder<>();
-		int textLength = textArea.getLength();
-		if (textLength > 0) {
-			int spanStart = 0;
-			for (StyleRange range : styleRanges) {
-				if (range.begin > spanStart)
-					spansBuilder.add(Collections.emptyList(), range.begin - spanStart);
-				spansBuilder.add(toStyleClasses(range.styleBits, extraStyledRanges), range.end - range.begin);
-				spanStart = range.end;
-			}
-			if (spanStart < textLength)
-				spansBuilder.add(Collections.emptyList(), textLength - spanStart);
-		} else
-			spansBuilder.add(Collections.emptyList(), 0);
-		StyleSpans<Collection<String>> ss=spansBuilder.create();
-		textArea.setStyleSpans(0, ss);
 
-		// set line styles
-		int start = 0;
-		for (StyleRange range : lineStyleRanges) {
-			if (range.begin > start)
-				setParagraphStyle(start, range.begin, Collections.emptyList());
-			setParagraphStyle(range.begin, range.end, toStyleClasses(range.styleBits, null));
-			start = range.end;
-		}
-		int lineCount = textArea.getParagraphs().size();
-		if (start < lineCount)
-			setParagraphStyle(start, lineCount, Collections.emptyList());
+		return new Result(text, lineStarts, styleRanges, lineStyleRanges, extraStyledRanges);
 	}
 
 	/**
@@ -259,36 +242,7 @@ public class MarkdownSyntaxHighlighter
 			traverse(child);
 	}
 
-	private void setParagraphStyle(int start, int end, Collection<String> ps) {
-		for (int i = start; i < end; i++) {
-			Paragraph<Collection<String>, String, Collection<String>> paragraph = textArea.getParagraph(i);
-			if (ps != paragraph.getParagraphStyle())
-				setParagraphStyle(paragraph, i, ps);
-		}
-	}
-
-	private void setParagraphStyle(Paragraph<?,?,?> paragraph, int paragraphIndex, Collection<String> paragraphStyle) {
-		if (paragraphStyleField != null) {
-			try {
-				paragraphStyleField.set(paragraph, paragraphStyle);
-				return;
-			} catch (Exception ex) {
-			}
-		}
-
-		textArea.setParagraphStyle(paragraphIndex, paragraphStyle);
-	}
-
-	private static Field paragraphStyleField;
-	static {
-		try {
-			paragraphStyleField = Paragraph.class.getDeclaredField("paragraphStyle");
-			paragraphStyleField.setAccessible(true);
-		} catch (Exception e) {
-		}
-	}
-
-	private Collection<String> toStyleClasses(long bits, List<ExtraStyledRanges> extraStyledRanges) {
+	static Collection<String> toStyleClasses(long bits, List<ExtraStyledRanges> extraStyledRanges) {
 		if (bits == 0)
 			return Collections.emptyList();
 
@@ -316,7 +270,6 @@ public class MarkdownSyntaxHighlighter
 		styleClassesCache.put(bits, styleClasses);
 		return styleClasses;
 	}
-
 
 	private void visit(Heading node) {
 		StyleClass styleClass;
@@ -395,9 +348,29 @@ public class MarkdownSyntaxHighlighter
 		addStyledRange(styleRanges, start, end, styleClass);
 	}
 
+	/** 偏移量所在的行号（从 0 开始）。 */
+	private int lineAtOffset(int offset) {
+		int clamped = Math.max(0, Math.min(offset, text.length()));
+		int low = 0;
+		int high = lineStarts.length - 1;
+		while (low < high) {
+			int mid = (low + high + 1) >>> 1;
+			if (lineStarts[mid] <= clamped) {
+				low = mid;
+			} else {
+				high = mid - 1;
+			}
+		}
+		return low;
+	}
+
 	private void setLineStyleClass(Node node, StyleClass styleClass) {
-		int start = textArea.offsetToPosition(node.getStartOffset(), Bias.Forward).getMajor();
-		int end = textArea.offsetToPosition(node.getEndOffset() - 1, Bias.Forward).getMajor() + 1;
+		int start = lineAtOffset(node.getStartOffset());
+		int lastOffset = node.getEndOffset() - 1;
+		if (lastOffset < node.getStartOffset()) {
+			lastOffset = node.getStartOffset();
+		}
+		int end = Math.min(lineStarts.length, lineAtOffset(lastOffset) + 1);
 
 		addStyledRange(lineStyleRanges, start, end, styleClass);
 	}
@@ -480,7 +453,49 @@ public class MarkdownSyntaxHighlighter
 		}
 	}
 
+	public static final class Result {
+		final String text;
+		final int[] lineStarts;
+		final List<StyleRange> styleRanges;
+		final List<StyleRange> lineStyleRanges;
+		final List<ExtraStyledRanges> extraStyledRanges;
 
+		Result(String text, int[] lineStarts, List<StyleRange> styleRanges,
+			   List<StyleRange> lineStyleRanges, List<ExtraStyledRanges> extraStyledRanges) {
+			this.text = text;
+			this.lineStarts = lineStarts;
+			this.styleRanges = styleRanges;
+			this.lineStyleRanges = lineStyleRanges;
+			this.extraStyledRanges = extraStyledRanges;
+		}
+
+		public int lineCount() {
+			return lineStarts.length;
+		}
+
+		public int lineStart(int line) {
+			return lineStarts[Math.max(0, Math.min(line, lineStarts.length - 1))];
+		}
+
+		public int lineLength(int line) {
+			int index = Math.max(0, Math.min(line, lineStarts.length - 1));
+			int start = lineStarts[index];
+			int end = (index + 1 < lineStarts.length) ? lineStarts[index + 1] - 1 : text.length();
+			return Math.max(0, end - start);
+		}
+
+		public List<StyleRange> styleRanges() {
+			return styleRanges;
+		}
+
+		public List<StyleRange> lineStyleRanges() {
+			return lineStyleRanges;
+		}
+
+		public Collection<String> classesFor(long styleBits) {
+			return toStyleClasses(styleBits, extraStyledRanges);
+		}
+	}
 
 	public static class StyleRange
 	{
@@ -493,9 +508,19 @@ public class MarkdownSyntaxHighlighter
 			this.end = end;
 			this.styleBits = styleBits;
 		}
+
+		public int begin() {
+			return begin;
+		}
+
+		public int end() {
+			return end;
+		}
+
+		public long styleBits() {
+			return styleBits;
+		}
 	}
-
-
 
 	public static class ExtraStyledRanges {
 		final String styleClass;

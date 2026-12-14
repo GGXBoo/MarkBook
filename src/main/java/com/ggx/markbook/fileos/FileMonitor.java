@@ -72,7 +72,8 @@ public class FileMonitor implements Runnable{
                     /*StandardWatchEventKinds.ENTRY_MODIFY,*/
                     /*StandardWatchEventKinds.OVERFLOW*/);
         } catch (IOException e) {
-            e.printStackTrace();
+            // 目录可能刚被删除，下次打开工作区会重新注册监听
+            System.err.println("无法监听目录 " + file + ": " + e);
         }
     }
 

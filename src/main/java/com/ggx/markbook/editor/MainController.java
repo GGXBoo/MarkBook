@@ -343,21 +343,44 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @Override
     public void deleteDir(TreeItem<File> item, File file) {
         // TODO: 2017/12/28 弹出Dialog 确认删除目录
-        File[] list = file.listFiles();
-        if (list == null) {
+        if (file == null || !file.exists()) {
             return;
         }
-        if (Arrays.stream(list).allMatch(f -> f.getAbsolutePath().equals(currentFile.getAbsolutePath()))) {
+        boolean deletingOpenFile = currentFile != null && isSameOrChild(currentFile, file);
+        if (!FileUtil.deleteDir(file)) {
+            return;
+        }
+        if (deletingOpenFile) {
             title.setGraphic(null);
             title.setText(null);
             showEditor(false);
             currentFile = null;
             deleteFileAction();
         }
-        if (FileUtil.deleteDir(file)) {
+        if (item == treeView.getRoot() || item.getParent() == null) {
+            closeWorkspace();
+        } else {
             item.getParent().getChildren().remove(item);
-
         }
+    }
+
+    /** 判断文件是否就是该目录，或位于该目录之下。 */
+    private static boolean isSameOrChild(File file, File dir) {
+        Path child = file.toPath().toAbsolutePath().normalize();
+        Path parent = dir.toPath().toAbsolutePath().normalize();
+        return child.startsWith(parent);
+    }
+
+    /** 删除工作区根目录后回到欢迎页，并停止对已删除目录的监听。 */
+    private void closeWorkspace() {
+        FileMonitor.get().stopWatch();
+        treeView.setRoot(null);
+        if (splitePane.getItems().contains(leftPane)) {
+            splitePane.getItems().remove(leftPane);
+        }
+        openFolderButton.setVisible(true);
+        openFolderButton.setManaged(true);
+        updateWelcomeText();
     }
 
     @Override
@@ -549,7 +572,14 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @Override
     public void run() {
         TreeItem<File> rootTree = treeView.getRoot();
+        if (rootTree == null) {
+            return;
+        }
         File dir = rootTree.getValue();
+        if (dir == null || !dir.isDirectory()) {
+            Platform.runLater(this::closeWorkspace);
+            return;
+        }
         ImageView iv = new ImageView(folderIcon);
         iv.setSmooth(true);
         iv.setViewport(new Rectangle2D(0, 0, 16, 16));

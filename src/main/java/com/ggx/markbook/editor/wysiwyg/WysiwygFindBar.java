@@ -1,11 +1,20 @@
 package com.ggx.markbook.editor.wysiwyg;
 
 import com.ggx.markbook.utils.Range;
+import javafx.event.EventHandler;
 import javafx.geometry.Pos;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,22 +33,40 @@ public class WysiwygFindBar {
     private final Label status = new Label();
 
     private WysiwygEditorPane editor;
+    private Scene scene;
+    private final EventHandler<KeyEvent> escapeHandler = this::handleEscape;
     private final List<Range> hits = new ArrayList<>();
     private int activeIndex = -1;
 
     public WysiwygFindBar() {
         searchField.setPromptText("查找");
-        searchField.setPrefWidth(180);
+        searchField.setPrefWidth(200);
+        searchField.setMaxWidth(200);
+        searchField.setMinWidth(60);
         replaceField.setPromptText("替换为");
-        replaceField.setPrefWidth(180);
+        replaceField.setPrefWidth(160);
+        replaceField.setMaxWidth(160);
+        replaceField.setMinWidth(60);
         status.getStyleClass().add("find-status");
+        status.setMinWidth(Region.USE_PREF_SIZE);
 
         Button prev = new Button("上一个");
         Button next = new Button("下一个");
         Button replaceAll = new Button("替换全部");
         replaceAll.getStyleClass().add("primary-button");
-        Button close = new Button("×");
+        Button close = new Button();
+        close.setGraphic(new ImageView(new Image(ClassLoader.getSystemResourceAsStream("icons/close_16.png"))));
         close.getStyleClass().add("icon-button");
+        close.setAccessibleText("关闭");
+        close.setTooltip(new Tooltip("关闭 (Esc)"));
+
+        prev.setMinWidth(Region.USE_PREF_SIZE);
+        next.setMinWidth(Region.USE_PREF_SIZE);
+        replaceAll.setMinWidth(Region.USE_PREF_SIZE);
+        close.setMinWidth(26);
+        close.setPrefWidth(26);
+        close.setMaxWidth(26);
+        close.setFocusTraversable(false);
 
         prev.setOnAction(event -> move(-1));
         next.setOnAction(event -> move(1));
@@ -49,9 +76,29 @@ public class WysiwygFindBar {
         searchField.textProperty().addListener((obs, oldValue, newValue) -> refresh());
         searchField.setOnAction(event -> move(1));
 
+        // 替换区整体作为一组，窄窗口时先收起它，保证搜索框与关闭按钮始终可用
+        HBox replaceBox = new HBox(8, replaceField, replaceAll);
+        replaceBox.setAlignment(Pos.CENTER_LEFT);
+        replaceBox.setMinWidth(0);
+
+        // 搜索框固定宽度，不随窗口拉伸；中间空白弹簧把关闭按钮推到最右侧
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        spacer.setMinWidth(0);
+
+        root.widthProperty().addListener((obs, oldValue, newValue) -> {
+            boolean compact = newValue.doubleValue() < 520;
+            replaceBox.setVisible(!compact);
+            replaceBox.setManaged(!compact);
+            status.setVisible(!compact);
+            status.setManaged(!compact);
+        });
+
         root.getStyleClass().add("find-bar");
         root.setAlignment(Pos.CENTER_LEFT);
-        root.getChildren().addAll(searchField, prev, next, replaceField, replaceAll, status, close);
+        root.getChildren().addAll(searchField, prev, next, replaceBox, status, spacer, close);
+        root.setMinWidth(0);
+        root.addEventFilter(KeyEvent.KEY_PRESSED, escapeHandler);
         root.setVisible(false);
         root.setManaged(false);
     }
@@ -67,6 +114,7 @@ public class WysiwygFindBar {
     public void show() {
         root.setVisible(true);
         root.setManaged(true);
+        installSceneEscapeHandler();
         String selected = selectedText();
         if (selected != null && !selected.isEmpty() && selected.indexOf('\n') < 0) {
             searchField.setText(selected);
@@ -79,9 +127,35 @@ public class WysiwygFindBar {
     public void hide() {
         root.setVisible(false);
         root.setManaged(false);
+        uninstallSceneEscapeHandler();
         clearHits();
         if (editor != null) {
             editor.clearSearchHits();
+        }
+    }
+
+    private void installSceneEscapeHandler() {
+        Scene current = root.getScene();
+        if (scene != current) {
+            uninstallSceneEscapeHandler();
+            scene = current;
+        }
+        if (scene != null) {
+            scene.addEventFilter(KeyEvent.KEY_PRESSED, escapeHandler);
+        }
+    }
+
+    private void uninstallSceneEscapeHandler() {
+        if (scene != null) {
+            scene.removeEventFilter(KeyEvent.KEY_PRESSED, escapeHandler);
+            scene = null;
+        }
+    }
+
+    private void handleEscape(KeyEvent event) {
+        if (event.getCode() == KeyCode.ESCAPE && root.isVisible()) {
+            hide();
+            event.consume();
         }
     }
 

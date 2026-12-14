@@ -510,6 +510,9 @@
     -fx-min-height: 26;
     -fx-max-width: 26;
     -fx-max-height: 26;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+    -fx-background-color: transparent;
 }
 
 /*---- status bar ----*/

@@ -13,7 +13,7 @@ repositories {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+        languageVersion = JavaLanguageVersion.of(27)
     }
 }
 
@@ -21,8 +21,23 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
+def javafxVersion = '27.0.1.1'
+
+// OpenJFX 的孵化模块按平台发布 classifier jar，Maven POM 里的 ${javafx.platform}
+// 不会被 Gradle 自动展开，这里按当前系统显式选择 classifier。
+def osName = System.getProperty('os.name').toLowerCase()
+def osArch = System.getProperty('os.arch').toLowerCase()
+def jfxPlatform
+if (osName.contains('win')) {
+    jfxPlatform = 'win'
+} else if (osName.contains('mac')) {
+    jfxPlatform = osArch.contains('aarch64') ? 'mac-aarch64' : 'mac'
+} else {
+    jfxPlatform = osArch.contains('aarch64') ? 'linux-aarch64' : 'linux'
+}
+
 javafx {
-    version = '25.0.5.1'
+    version = javafxVersion
     // 预览改为原生 JavaFX 控件渲染，已不再需要 javafx.web / javafx.media
     modules = ['javafx.controls', 'javafx.fxml']
 }
@@ -36,11 +51,31 @@ application {
     ]
 }
 
+// JavaFX Gradle 插件只把 javafx-* 移到 module path，而 jfx-incubator-richtext
+// 依赖 javafx.graphics 向模块 jfx.incubator.richtext 定向开放的 com.sun.javafx.*
+// 包。如果孵化模块留在 classpath（unnamed module），运行时会抛 IllegalAccessError。
+// 这里把孵化模块的 platform jar 和 JavaFX jar 一起放到 module path 上。
+// 加一个空的 moduleOptions 扩展让 JavaFX 插件跳过它自己的 module path 处理，
+// 由下面的逻辑统一接管。
+tasks.named('run', JavaExec) {
+    extensions.add('moduleOptions', new Object())
+    doFirst {
+        def all = classpath.files
+        def moduleJars = all.findAll { it.name.endsWith("-${jfxPlatform}.jar") }
+        classpath = files(all.findAll { !it.name.endsWith("-${jfxPlatform}.jar") })
+        jvmArgs '--module-path', moduleJars.join(File.pathSeparator),
+                '--add-modules', 'javafx.controls,javafx.fxml,jfx.incubator.richtext,jfx.incubator.input'
+    }
+}
+
 dependencies {
     implementation 'org.fxmisc.richtext:richtextfx:0.11.7'
     implementation 'com.vladsch.flexmark:flexmark-all:0.64.8'
     // LaTeX 公式渲染：纯 Java + AWT 绘制，不引入 JS/WebView
     implementation 'org.scilab.forge:jlatexmath:1.0.7'
+    // 源码模式改用 OpenJFX 自带的 RichTextArea/CodeArea（孵化模块，匹配当前 JavaFX 版本）
+    implementation "org.openjfx:jfx-incubator-richtext:${javafxVersion}:${jfxPlatform}"
+    implementation "org.openjfx:jfx-incubator-input:${javafxVersion}:${jfxPlatform}"
 
     testImplementation platform('org.junit:junit-bom:6.1.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'

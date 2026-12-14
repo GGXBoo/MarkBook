@@ -1,16 +1,8 @@
 package com.ggx.markbook.editor.wysiwyg;
 
-import com.ggx.markbook.keyword.MarkdownSyntaxHighlighter;
+import com.ggx.markbook.keyword.MarkdownSourceDecorator;
 import com.ggx.markbook.options.Options;
 import com.ggx.markbook.utils.Range;
-import com.vladsch.flexmark.ext.anchorlink.AnchorLinkExtension;
-import com.vladsch.flexmark.ext.footnotes.FootnoteExtension;
-import com.vladsch.flexmark.ext.gfm.issues.GfmIssuesExtension;
-import com.vladsch.flexmark.ext.tables.TablesExtension;
-import com.vladsch.flexmark.parser.Parser;
-import com.vladsch.flexmark.parser.ParserEmulationProfile;
-import com.vladsch.flexmark.util.data.MutableDataSet;
-import com.vladsch.flexmark.util.misc.Extension;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -30,7 +22,13 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import org.fxmisc.richtext.CodeArea;
+import javafx.scene.text.Font;
+import jfx.incubator.scene.control.richtext.CodeArea;
+import jfx.incubator.scene.control.richtext.LineEnding;
+import jfx.incubator.scene.control.richtext.SelectionSegment;
+import jfx.incubator.scene.control.richtext.TextPos;
+import jfx.incubator.scene.control.richtext.model.ContentChange;
+import jfx.incubator.scene.control.richtext.model.StyledTextModel;
 import org.fxmisc.richtext.StyleClassedTextArea;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
 
@@ -71,7 +69,7 @@ public class WysiwygEditorPane {
     /** 文档末尾下方的空白区：点一下就接着写，这是最常用的追加入口。 */
     private final Region tailArea = new Region();
     private final CodeArea sourceArea = new CodeArea();
-    private Parser sourceParser;
+    private final MarkdownSourceDecorator sourceDecorator = new MarkdownSourceDecorator();
 
     private final ReadOnlyStringWrapper markDownText = new ReadOnlyStringWrapper("");
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper("");
@@ -124,23 +122,21 @@ public class WysiwygEditorPane {
             contentRoot.setMinHeight(value.getHeight());
         });
 
-        // 源码模式复用原有的 Markdown 语法高亮样式
+        // 源码模式：OpenJFX 孵化模块的 CodeArea，高亮由 SyntaxDecorator 按段落提供
+        sourceArea.setLineEnding(LineEnding.LF);
+        sourceArea.setSyntaxDecorator(sourceDecorator);
         sourceArea.getStyleClass().addAll("md-source", "markdown-editor");
         sourceArea.getStylesheets().addAll("css/MarkdownEditor.css", "css/prism.css");
         sourceArea.setWrapText(true);
+        sourceArea.setFont(sourceFont());
         sourceArea.setVisible(false);
         sourceArea.setManaged(false);
-        sourceArea.textProperty().addListener((obs, oldValue, newValue) -> {
-            if (suppress) {
-                return;
+        sourceArea.getModel().addListener(this::onSourceContentChange);
+        sourceArea.caretPositionProperty().addListener((obs, oldValue, value) -> {
+            if (value != null) {
+                updateCoordinate(sourceOffset(value));
             }
-            document = MarkdownDocument.of(newValue);
-            markDownText.set(newValue);
-            updateHeadings();
-            highlightSource(newValue);
         });
-        sourceArea.caretPositionProperty().addListener((obs, oldValue, value) ->
-                updateCoordinate(value));
 
         // 记录按下位置：切换块后据此把光标落到用户实际点击的位置
         root.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
@@ -185,7 +181,7 @@ public class WysiwygEditorPane {
     /** 当前选区文本（源码模式或块编辑态），无选区返回空串。 */
     public String getSelectedText() {
         if (sourceMode) {
-            return sourceArea.getSelectedText();
+            return selectedSourceText();
         }
         return activeEditor == null ? "" : activeEditor.area.getSelectedText();
     }
@@ -256,9 +252,9 @@ public class WysiwygEditorPane {
         suppress = true;
         try {
             if (sourceMode) {
-                sourceArea.replaceText(document.text());
-                sourceArea.moveTo(0);
-                highlightSource(document.text());
+                sourceArea.setText(document.text());
+                sourceArea.select(TextPos.ZERO);
+                sourceArea.clearUndoRedo();
                 sourceArea.requestFocus();
             } else {
                 history.clear();
@@ -279,10 +275,8 @@ public class WysiwygEditorPane {
         history.clear();
         suppress = true;
         try {
-            sourceArea.replaceText(document.text());
-            if (sourceMode) {
-                highlightSource(document.text());
-            }
+            sourceArea.setText(document.text());
+            sourceArea.clearUndoRedo();
         } finally {
             suppress = false;
         }
@@ -311,7 +305,8 @@ public class WysiwygEditorPane {
     /** 当前插入点（全局偏移），无焦点时返回 0。 */
     public int caretOffset() {
         if (sourceMode) {
-            return sourceArea.getCaretPosition();
+            TextPos caret = sourceArea.getCaretPosition();
+            return caret == null ? 0 : sourceOffset(caret);
         }
         return activeEditor == null ? 0 : activeEditor.startOffset + activeEditor.area.getCaretPosition();
     }
@@ -319,21 +314,30 @@ public class WysiwygEditorPane {
     // ---- 剪贴板 ----
 
     public void cut() {
-        activeArea().ifPresent(StyleClassedTextArea::cut);
+        if (sourceMode) {
+            sourceArea.cut();
+            return;
+        }
+        activeBlockArea().ifPresent(StyleClassedTextArea::cut);
     }
 
     public void copy() {
-        activeArea().ifPresent(StyleClassedTextArea::copy);
+        if (sourceMode) {
+            sourceArea.copy();
+            return;
+        }
+        activeBlockArea().ifPresent(StyleClassedTextArea::copy);
     }
 
     public void paste() {
-        activeArea().ifPresent(StyleClassedTextArea::paste);
+        if (sourceMode) {
+            sourceArea.paste();
+            return;
+        }
+        activeBlockArea().ifPresent(StyleClassedTextArea::paste);
     }
 
-    private Optional<StyleClassedTextArea> activeArea() {
-        if (sourceMode) {
-            return Optional.of(sourceArea);
-        }
+    private Optional<StyleClassedTextArea> activeBlockArea() {
         return activeEditor == null ? Optional.empty() : Optional.of(activeEditor.area);
     }
 
@@ -341,8 +345,20 @@ public class WysiwygEditorPane {
 
     public void setSearchHits(List<Range> hits) {
         this.searchHits = hits == null ? List.of() : hits;
-        rebuildRenderer();
-        renderAll();
+        sourceDecorator.setSearchHits(this.searchHits);
+        if (sourceMode) {
+            refreshSourceStyles();
+        } else {
+            rebuildRenderer();
+            renderAll();
+        }
+    }
+
+    private void refreshSourceStyles() {
+        StyledTextModel model = sourceArea.getModel();
+        if (model != null) {
+            model.fireStyleChangeEvent(TextPos.ZERO, model.getDocumentEnd());
+        }
     }
 
     public void clearSearchHits() {
@@ -350,9 +366,14 @@ public class WysiwygEditorPane {
     }
 
     public void focusHit(Range hit) {
-        if (hit != null) {
-            scrollToOffset(hit.start);
+        if (hit == null) {
+            return;
         }
+        if (sourceMode) {
+            sourceArea.select(sourceTextPos(hit.start), sourceTextPos(hit.end));
+            return;
+        }
+        scrollToOffset(hit.start);
     }
 
     /** 把当前命中全部替换，作为一次可撤销的编辑。 */
@@ -370,7 +391,17 @@ public class WysiwygEditorPane {
         activeEditor = null;
         document = MarkdownDocument.of(sb.toString());
         markDownText.set(document.text());
-        renderAll();
+        if (sourceMode) {
+            suppress = true;
+            try {
+                sourceArea.setText(document.text());
+                sourceArea.select(TextPos.ZERO);
+            } finally {
+                suppress = false;
+            }
+        } else {
+            renderAll();
+        }
         updateHeadings();
     }
 
@@ -378,7 +409,7 @@ public class WysiwygEditorPane {
 
     public void undo() {
         if (sourceMode) {
-            if (sourceArea.isUndoAvailable()) {
+            if (sourceArea.isUndoable()) {
                 sourceArea.undo();
             }
             return;
@@ -388,7 +419,7 @@ public class WysiwygEditorPane {
 
     public void redo() {
         if (sourceMode) {
-            if (sourceArea.isRedoAvailable()) {
+            if (sourceArea.isRedoable()) {
                 sourceArea.redo();
             }
             return;
@@ -1006,25 +1037,88 @@ public class WysiwygEditorPane {
         return family == null || family.isBlank() ? "SansSerif" : family;
     }
 
-    // ---- 源码模式高亮 ----
-
-    private void highlightSource(String text) {
-        MarkdownSyntaxHighlighter.highlight(sourceArea, parseSource(text), null);
+    /** 源码模式等宽字体：与原 MarkdownEditor.css 的候选顺序保持一致。 */
+    private static Font sourceFont() {
+        List<String> families = Font.getFamilies();
+        for (String candidate : List.of("Consolas", "DejaVu Sans Mono", "Lucida Sans Typewriter", "Monospaced")) {
+            if (families.contains(candidate)) {
+                return Font.font(candidate, 14);
+            }
+        }
+        return Font.font("Monospaced", 14);
     }
 
-    private com.vladsch.flexmark.util.ast.Node parseSource(String text) {
-        if (sourceParser == null) {
-            MutableDataSet options = new MutableDataSet();
-            options.setFrom(ParserEmulationProfile.MARKDOWN);
-            List<Extension> extensions = new ArrayList<>();
-            extensions.add(TablesExtension.create());
-            extensions.add(AnchorLinkExtension.create());
-            extensions.add(FootnoteExtension.create());
-            extensions.add(GfmIssuesExtension.create());
-            options.set(Parser.EXTENSIONS, extensions);
-            sourceParser = Parser.builder(options).build();
+    // ---- 源码模式 ----
+
+    /** 模型内容变化：编辑时同步文档、标题与大纲；样式变化忽略。 */
+    private void onSourceContentChange(ContentChange change) {
+        if (!change.isEdit() || suppress) {
+            return;
         }
-        return sourceParser.parse(text);
+        String newValue = sourceArea.getText();
+        document = MarkdownDocument.of(newValue);
+        markDownText.set(newValue);
+        updateHeadings();
+    }
+
+    /** 整篇文本全局偏移换算成 TextPos（行号 + 行内偏移）。 */
+    private TextPos sourceTextPos(int offset) {
+        StyledTextModel model = sourceArea.getModel();
+        if (model == null) {
+            return TextPos.ZERO;
+        }
+        int remaining = Math.max(0, offset);
+        int count = model.size();
+        for (int i = 0; i < count; i++) {
+            String line = model.getPlainText(i);
+            if (i == count - 1 || remaining <= line.length()) {
+                return TextPos.ofLeading(i, Math.min(remaining, line.length()));
+            }
+            remaining -= line.length() + 1;
+        }
+        return model.getDocumentEnd();
+    }
+
+    /** TextPos（行号 + 行内偏移）换算成整篇文本的全局偏移。 */
+    private int sourceOffset(TextPos pos) {
+        StyledTextModel model = sourceArea.getModel();
+        if (model == null || pos == null) {
+            return 0;
+        }
+        int index = Math.max(0, Math.min(pos.index(), model.size() - 1));
+        int offset = 0;
+        for (int i = 0; i < index; i++) {
+            offset += model.getPlainText(i).length() + 1;
+        }
+        return offset + Math.max(0, Math.min(pos.offset(), model.getPlainText(index).length()));
+    }
+
+    /** 源码模式选区文本，跨行以 \n 连接。 */
+    private String selectedSourceText() {
+        SelectionSegment selection = sourceArea.getSelection();
+        if (selection == null || selection.isCollapsed()) {
+            return "";
+        }
+        StyledTextModel model = sourceArea.getModel();
+        if (model == null) {
+            return "";
+        }
+        TextPos min = selection.getMin();
+        TextPos max = selection.getMax();
+        StringBuilder sb = new StringBuilder();
+        int lastIndex = Math.max(0, Math.min(max.index(), model.size() - 1));
+        for (int i = min.index(); i <= lastIndex; i++) {
+            if (i > min.index()) {
+                sb.append('\n');
+            }
+            String line = model.getPlainText(i);
+            int from = i == min.index() ? Math.min(min.offset(), line.length()) : 0;
+            int to = i == lastIndex ? Math.min(max.offset(), line.length()) : line.length();
+            if (to > from) {
+                sb.append(line, from, to);
+            }
+        }
+        return sb.toString();
     }
 
     // ---- 状态同步 ----

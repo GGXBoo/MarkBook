@@ -25,61 +25,15 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/* 源码模式样式：作用于 OpenJFX 孵化模块的 CodeArea（RichTextArea）。
+   段落文本样式经 VFlow 的样式解析后映射为 Text 属性，
+   行级背景通过 RichParagraph.Builder.addHighlight 的 style class 下发。 */
+
 .markdown-editor {
-	-mwfx-inline-background-color: #f6f8fa;
 	-fx-background-color: #ffffff;
-	-fx-padding: 4 0 24 0;
 }
 
-/* 字体族与字号由 设置/Options 通过 root 内联样式下发,此处不覆盖 */
-
-/* editor padding */
-/* disabled because this may cause layout/painting issues
-   (e.g. enter "a\nb\nc" into new document, move caret to first character,
-         hit Del key twice --> "c" is painted over "b")
-.markdown-editor .paragraph-box .paragraph-text {
-    -fx-padding: 0 1em 0 1em;
-}
-.markdown-editor .paragraph-box:last-paragraph .paragraph-text {
-    -fx-padding: 0 1em 1em 1em;
-}
-.markdown-editor .paragraph-box:first-paragraph .paragraph-text {
-    -fx-padding: 1em 1em 0 1em;
-}
-*/
-
-/* highlight current line */
-.markdown-editor .paragraph-box:has-caret {
-    -fx-background-color: #f4f8ff;
-}
-
-
-/*---- gutter ----*/
-
-.markdown-editor .paragraph-graphic .gutter {
-	-fx-border-width: 0 1 0 0;
-	-fx-border-color: #eef1f5;
-	-fx-background-color: #fafbfc;
-}
-
-.markdown-editor .paragraph-graphic .lineno {
-	-fx-text-fill: #b6bdc7;
-	-fx-font-size: 0.85em;
-	-fx-padding: 0 0.5em 0 0.5em;
-}
-
-/* editor padding */
-/* disabled because this may cause layout/painting issues
-.markdown-editor .paragraph-box:first-paragraph .paragraph-graphic .gutter {
-    -fx-padding: 1em 0 0 0;
-}
-.markdown-editor .paragraph-box:first-paragraph .paragraph-graphic .gutter.lineno {
-	-fx-padding: 1em 0.25em 0 0.25em;
-}
-*/
-
-
-/*---- headers ----*/
+/*---- 行内样式 ----*/
 
 .markdown-editor .h1 { -fx-font-size: 2em; }
 .markdown-editor .h2 { -fx-font-size: 1.75em; }
@@ -98,69 +52,39 @@
 	-fx-fill: #1d4ed8;
 }
 
-
-/*---- inlines ----*/
-
 .markdown-editor .strong {
 	-fx-font-weight: bold;
-	-rtfx-background-color: -mwfx-inline-background-color;
 }
 
 .markdown-editor .em {
 	-fx-font-style: italic;
-	-rtfx-background-color: -mwfx-inline-background-color;
 }
 
 .markdown-editor .del {
 	-fx-strikethrough: true;
-	-rtfx-background-color: -mwfx-inline-background-color;
 }
 
 .markdown-editor .a {
-	-fx-fill: #4183C4 !important;
-	-rtfx-background-color: -mwfx-inline-background-color;
+	-fx-fill: #4183C4;
 }
 
 .markdown-editor .img {
-	-fx-fill: #BF360C !important;
-	-rtfx-background-color: -mwfx-inline-background-color;
+	-fx-fill: #BF360C;
 }
 
 .markdown-editor .code {
-	-fx-fill: #388E3C !important;
-	-rtfx-background-color: -mwfx-inline-background-color;
-}
-
-.markdown-editor .br {
-	-rtfx-background-color: #c8eafb;
-}
-
-
-/*---- blocks ----*/
-
-.markdown-editor .pre.paragraph-text {
-    -fx-background-color: -mwfx-inline-background-color;
-    -fx-background-radius: 4;
-}
-.markdown-editor .pre.text {
-	-fx-fill: #2f6f4e !important;
+	-fx-fill: #388E3C;
 }
 
 .markdown-editor .blockquote {
 	-fx-fill: #6b7280;
 }
+
 .markdown-editor .aside {
 	-fx-fill: #BF360C;
 }
 
-
-/*---- lists ----*/
-
-.markdown-editor .ul {
-}
-
-.markdown-editor .ol {
-}
+/*---- 列表 ----*/
 
 .markdown-editor .li {
 	-fx-fill: #444;
@@ -176,9 +100,6 @@
 	-fx-font-weight: bold;
 }
 
-.markdown-editor .dl {
-}
-
 .markdown-editor .dt {
 	-fx-font-weight: bold;
 	-fx-font-style: italic;
@@ -188,50 +109,42 @@
 	-fx-fill: #444;
 }
 
+/*---- 行级样式 ----*/
 
-/*---- table ----*/
-
-.markdown-editor .table.paragraph-text {
-    -fx-background-color: -mwfx-inline-background-color;
-}
-
-.markdown-editor .thead {
-}
-
-.markdown-editor .tbody {
-}
-
-.markdown-editor .tr {
+.markdown-editor .pre {
+	-fx-fill: #2f6f4e;
 }
 
 .markdown-editor .th {
 	-fx-font-weight: bold;
 }
 
-.markdown-editor .td {
+/* 代码块 / 表格 / HTML 块整行背景（HighlightShape 是 Path，使用 -fx-fill） */
+.markdown-editor .line-pre,
+.markdown-editor .line-table,
+.markdown-editor .line-html {
+	-fx-fill: #f6f8fa;
+	-fx-stroke-width: 0;
 }
 
-
-/*---- misc ----*/
-
-.markdown-editor .html.paragraph-text {
-    -fx-background-color: -mwfx-inline-background-color;
+/* 搜索命中（HighlightShape 是 Path，使用 -fx-fill） */
+.markdown-editor .hit {
+	-fx-fill: #fff3b0;
+	-fx-stroke-width: 0;
 }
-.markdown-editor .html.text {
-    -rtfx-background-color: -mwfx-inline-background-color;
-}
+
+/*---- 其它 ----*/
 
 .markdown-editor .reference {
-	-fx-fill: derive(#4183C4,30%) !important;
+	-fx-fill: derive(#4183C4, 30%);
 }
 
 .markdown-editor .abbrdef,
 .markdown-editor .abbr {
 	-fx-fill: #004D40;
 }
-.markdown-editor .hit {
-	-rtfx-background-color: #fff3b0 !important;
-}
-.markdown-editor .hit-active {
-	-rtfx-background-color: #f7c948 !important;
+
+/* 光标所在行：对应 RichTextArea 内置的 caret-line Path */
+.markdown-editor .caret-line {
+	-fx-fill: #f4f8ff;
 }

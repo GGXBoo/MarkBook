@@ -27,12 +27,14 @@
 `BlockRenderer` 只读取源码并渲染成 JavaFX 节点，块被点击时才替换成
 RichTextFX 编辑控件（显示淡化标记）。块的渲染永不改写文本，
 因此内存中的文档始终是原始 Markdown。
+源码模式使用 OpenJFX 孵化模块 `jfx-incubator-richtext` 的 `CodeArea`，
+语法高亮通过 `SyntaxDecorator` 按段落生成。
 
 相关代码在 `src/main/java/com/ggx/markbook/editor/wysiwyg/`。
 
 ## 构建与运行
 
-需要 JDK 25（JavaFX 25 由 Gradle 的 JavaFX 插件自动解析下载），Gradle 使用自带的 `./gradlew`（9.9.4）。
+需要 JDK 27（JavaFX 27 由 Gradle 的 JavaFX 插件自动解析下载），Gradle 使用自带的 `./gradlew`（9.9.4）。
 
 ```bash
 ./gradlew build      # 编译并运行测试
@@ -41,7 +43,8 @@ RichTextFX 编辑控件（显示淡化标记）。块的渲染永不改写文本
 
 ## 依赖版本
 
-* JavaFX 25.0.5.1
+* JavaFX 27.0.1.1
+* OpenJFX jfx-incubator-richtext 27.0.1.1（源码模式 CodeArea）
 * RichTextFX 0.11.7
 * flexmark-java 0.64.8
 * jlatexmath 1.0.7

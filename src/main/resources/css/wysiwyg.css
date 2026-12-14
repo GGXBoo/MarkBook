@@ -277,8 +277,14 @@
 
 /*---- 源码模式 ----*/
 
-.md-source {
+.md-source,
+.md-source:focused {
     -fx-background-color: -md-surface;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-content-padding: 4 8 24 8;
     -fx-font-family: "Consolas", "DejaVu Sans Mono", monospace;
     -fx-font-size: 14px;
 }
