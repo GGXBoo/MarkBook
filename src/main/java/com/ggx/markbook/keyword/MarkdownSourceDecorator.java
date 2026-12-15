@@ -57,17 +57,23 @@ public class MarkdownSourceDecorator implements SyntaxDecorator {
         if (plain.isEmpty()) {
             builder.addSegment("");
         } else {
+            List<MarkdownSyntaxHighlighter.StyleRange> ranges = result.styleRanges();
+            // 按 begin 排序的区间，二分跳过所有完全在当前行之前的部分，
+            // 避免大文档下每行都从头扫描几十万个区间（O(行数 × 区间数)）。
+            int firstRange = firstRangeEndingAfter(ranges, lineStart);
+            List<MarkdownSyntaxHighlighter.StyleRange> lineRanges = new ArrayList<>();
+            for (int i = firstRange; i < ranges.size(); i++) {
+                MarkdownSyntaxHighlighter.StyleRange range = ranges.get(i);
+                if (range.begin() >= lineEnd) {
+                    break;
+                }
+                lineRanges.add(range);
+            }
             // 收集与当前行相交的所有字符样式区间边界
             List<Integer> cuts = new ArrayList<>();
             cuts.add(lineStart);
             cuts.add(lineEnd);
-            for (MarkdownSyntaxHighlighter.StyleRange range : result.styleRanges()) {
-                if (range.end() <= lineStart) {
-                    continue;
-                }
-                if (range.begin() >= lineEnd) {
-                    break;
-                }
+            for (MarkdownSyntaxHighlighter.StyleRange range : lineRanges) {
                 cuts.add(Math.max(lineStart, range.begin()));
                 cuts.add(Math.min(lineEnd, range.end()));
             }
@@ -81,11 +87,11 @@ public class MarkdownSourceDecorator implements SyntaxDecorator {
                 }
                 long bits = 0;
                 int mid = previous;
-                for (MarkdownSyntaxHighlighter.StyleRange range : result.styleRanges()) {
-                    if (range.begin() >= next) {
+                for (MarkdownSyntaxHighlighter.StyleRange range : lineRanges) {
+                    if (range.begin() > mid) {
                         break;
                     }
-                    if (range.begin() <= mid && range.end() > mid) {
+                    if (range.end() > mid) {
                         bits |= range.styleBits();
                     }
                 }
@@ -101,7 +107,13 @@ public class MarkdownSourceDecorator implements SyntaxDecorator {
         }
 
         // 行级样式（代码块、表格、HTML 块）用带样式名的背景高亮表示
-        for (MarkdownSyntaxHighlighter.StyleRange range : result.lineStyleRanges()) {
+        List<MarkdownSyntaxHighlighter.StyleRange> lineStyleRanges = result.lineStyleRanges();
+        int firstLineRange = firstLineRangeContaining(lineStyleRanges, index);
+        for (int i = firstLineRange; i < lineStyleRanges.size(); i++) {
+            MarkdownSyntaxHighlighter.StyleRange range = lineStyleRanges.get(i);
+            if (range.begin() > index) {
+                break;
+            }
             if (index >= range.begin() && index < range.end()) {
                 for (String css : result.classesFor(range.styleBits())) {
                     builder.addHighlight(0, plain.length(), "line-" + css);
@@ -122,6 +134,38 @@ public class MarkdownSourceDecorator implements SyntaxDecorator {
         }
 
         return builder.build();
+    }
+
+    /** 第一个 end > offset 的区间下标（区间按 begin 升序）。 */
+    private static int firstRangeEndingAfter(
+            List<MarkdownSyntaxHighlighter.StyleRange> ranges, int offset) {
+        int low = 0;
+        int high = ranges.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (ranges.get(mid).end() <= offset) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        return low;
+    }
+
+    /** 行样式区间按 begin 升序，找第一个 begin > index 之前可能的起点。 */
+    private static int firstLineRangeContaining(
+            List<MarkdownSyntaxHighlighter.StyleRange> ranges, int index) {
+        int low = 0;
+        int high = ranges.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (ranges.get(mid).end() <= index) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        return low;
     }
 
     /** 更新搜索命中区间；调用方随后应触发一次样式刷新。 */
@@ -145,11 +189,16 @@ public class MarkdownSourceDecorator implements SyntaxDecorator {
     }
 
     private MarkdownSyntaxHighlighter.Result resultFor(CodeTextModel model) {
-        String text = plainText(model);
-        if (cached == null || !text.equals(cachedText)) {
-            cachedText = text;
-            cached = MarkdownSyntaxHighlighter.compute(text, parser.parse(text), null);
+        // 缓存失效由 handleChange/setSearchHits 负责。
+        // 不能每次调用都重建整篇文本做比较：CodeArea 设置文本时会逐行
+        // 调用本方法，对 5MB 文档就是“每行重建 3MB 字符串”的平方级开销，
+        // 打开大文件会直接卡死。
+        if (cached != null) {
+            return cached;
         }
+        String text = plainText(model);
+        cachedText = text;
+        cached = MarkdownSyntaxHighlighter.compute(text, parser.parse(text), null);
         return cached;
     }
 

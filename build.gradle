@@ -68,6 +68,27 @@ tasks.named('run', JavaExec) {
     }
 }
 
+// 运行 src/test 下的 RichTextArea 原型：JavaFX 孵化模块必须上 module path，
+// 处理方式与上面的 run 任务一致。
+tasks.register('runPrototype', JavaExec) {
+    group = 'application'
+    description = '运行 RichTextArea 原型（src/test）'
+    mainClass = 'com.ggx.markbook.editor.wysiwyg.RichTextAreaPrototype'
+    classpath = sourceSets.test.runtimeClasspath
+    extensions.add('moduleOptions', new Object())
+    if (project.hasProperty('prototypeAutoExit')) {
+        systemProperty 'prototype.autoexit', project.property('prototypeAutoExit')
+    }
+    doFirst {
+        def all = classpath.files
+        def moduleJars = all.findAll { it.name.endsWith("-${jfxPlatform}.jar") }
+        classpath = files(all.findAll { !it.name.endsWith("-${jfxPlatform}.jar") })
+        jvmArgs '--enable-native-access=javafx.graphics',
+                '--module-path', moduleJars.join(File.pathSeparator),
+                '--add-modules', 'javafx.controls,javafx.fxml,jfx.incubator.richtext,jfx.incubator.input'
+    }
+}
+
 dependencies {
     implementation 'org.fxmisc.richtext:richtextfx:0.11.7'
     implementation 'com.vladsch.flexmark:flexmark-all:0.64.8'

@@ -1,0 +1,13 @@
+/* RichTextArea 原型专用样式：只验证搜索高亮在两种模型中都能生效。 */
+
+/* 可编辑模型：TEXT_HIGHLIGHT_1 会生成带 text-highlight-1 类的 HighlightShape(Path) */
+.text-highlight-1 {
+    -fx-fill: #ffe9a8;
+    -fx-stroke-width: 0;
+}
+
+/* 只读模型：highlight(..., "hit") 生成的样式类 */
+.hit {
+    -fx-fill: #ffe9a8;
+    -fx-stroke-width: 0;
+}

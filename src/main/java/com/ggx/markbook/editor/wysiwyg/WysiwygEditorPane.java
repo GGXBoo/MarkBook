@@ -50,6 +50,9 @@ import java.util.Optional;
  * 点击某块时只把该块换成"就地编辑"控件（显示淡化标记 + 内联样式），
  * 失焦或切到别的块时再折回静态视图。切换块只重绘两个块，不整篇重建。</p>
  *
+ * <p>块列表由 {@link BlockListView} 按视口虚拟化：只创建视口附近的块节点，
+ * 其余块按估算高度占位，因此打开几 MB 的文档也不会一次性创建全部节点。</p>
+ *
  * <p>块渲染只读取源码、绝不改写文本，因此内存里的文本始终是用户的原始
  * Markdown，保存与导出都不会丢信息。</p>
  */
@@ -65,7 +68,8 @@ public class WysiwygEditorPane {
     private final StackPane root = new StackPane();
     private final ScrollPane scrollPane = new ScrollPane();
     private final VBox contentRoot = new VBox();
-    private final VBox blocksBox = new VBox();
+    /** 按视口虚拟化的块列表：只渲染视口附近的块，大文档也能快速打开。 */
+    private final BlockListView blockList = new BlockListView();
     /** 文档末尾下方的空白区：点一下就接着写，这是最常用的追加入口。 */
     private final Region tailArea = new Region();
     private final CodeArea sourceArea = new CodeArea();
@@ -88,6 +92,14 @@ public class WysiwygEditorPane {
     private boolean dirtyInEditor;
     private List<Range> searchHits = List.of();
     private String headingSignature = "";
+    /** 标题原文 → 去掉行内标记后的可见文本；避免每次输入都重新解析所有标题。 */
+    private final java.util.Map<String, String> headingTextCache =
+            new java.util.LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, String> eldest) {
+                    return size() > 4096;
+                }
+            };
 
     private double lastPressSceneX;
     private double lastPressSceneY;
@@ -95,7 +107,6 @@ public class WysiwygEditorPane {
     public WysiwygEditorPane() {
         blockRenderer = new BlockRenderer(null, this::onBlockActivated, searchHits);
 
-        blocksBox.getStyleClass().add("md-document");
         contentRoot.getStyleClass().add("md-document-root");
         contentRoot.setAlignment(Pos.TOP_CENTER);
 
@@ -108,7 +119,7 @@ public class WysiwygEditorPane {
             event.consume();
         });
 
-        contentRoot.getChildren().addAll(blocksBox, tailArea);
+        contentRoot.getChildren().addAll(blockList, tailArea);
 
         scrollPane.setContent(contentRoot);
         scrollPane.setFitToWidth(true);
@@ -116,11 +127,14 @@ public class WysiwygEditorPane {
         scrollPane.getStyleClass().add("md-scroll");
         scrollPane.viewportBoundsProperty().addListener((obs, oldValue, value) -> {
             double available = Math.max(320, value.getWidth());
-            blocksBox.setPrefWidth(Math.min(MAX_CONTENT_WIDTH, available));
-            blocksBox.setMaxWidth(Math.min(MAX_CONTENT_WIDTH, available));
+            blockList.setPrefWidth(Math.min(MAX_CONTENT_WIDTH, available));
+            blockList.setMaxWidth(Math.min(MAX_CONTENT_WIDTH, available));
             // 让文档区至少占满一屏，末尾的空白才是可点击的追加区
             contentRoot.setMinHeight(value.getHeight());
+            blockList.refreshVisible();
         });
+        scrollPane.vvalueProperty().addListener((obs, oldValue, value) -> blockList.refreshVisible());
+        blockList.setScrollPane(scrollPane);
 
         // 源码模式：OpenJFX 孵化模块的 CodeArea，高亮由 SyntaxDecorator 按段落提供
         sourceArea.setLineEnding(LineEnding.LF);
@@ -217,10 +231,14 @@ public class WysiwygEditorPane {
     public void setBaseDir(Path baseDir) {
         this.baseDir = baseDir;
         rebuildRenderer();
-        renderAll();
+        blockList.setRenderer(blockRenderer);
+        blockList.replaceRenderer(blockRenderer);
     }
 
-    /** 只读预览：块不再响应点击。 */
+    /**
+     * 阅读模式：沿用同一套块渲染视图，只禁用点击进入编辑。
+     * 不再另建只读模型，打开/切换都没有额外重建成本。
+     */
     public void setEditable(boolean editable) {
         if (this.editable == editable) {
             return;
@@ -230,7 +248,8 @@ public class WysiwygEditorPane {
         }
         this.editable = editable;
         rebuildRenderer();
-        renderAll();
+        updateModeVisibility();
+        blockList.replaceRenderer(blockRenderer);
     }
 
     /** 在"所见即所得"与"带语法高亮的源码"之间切换。 */
@@ -245,10 +264,7 @@ public class WysiwygEditorPane {
             markDownText.set(document.text());
         }
         this.sourceMode = sourceMode;
-        scrollPane.setVisible(!sourceMode);
-        scrollPane.setManaged(!sourceMode);
-        sourceArea.setVisible(sourceMode);
-        sourceArea.setManaged(sourceMode);
+        updateModeVisibility();
         suppress = true;
         try {
             if (sourceMode) {
@@ -269,6 +285,14 @@ public class WysiwygEditorPane {
         }
     }
 
+    private void updateModeVisibility() {
+        boolean normal = !sourceMode;
+        scrollPane.setVisible(normal);
+        scrollPane.setManaged(normal);
+        sourceArea.setVisible(sourceMode);
+        sourceArea.setManaged(sourceMode);
+    }
+
     public void setNewFileContent(String text) {
         activeEditor = null;
         document = MarkdownDocument.of(text);
@@ -285,6 +309,7 @@ public class WysiwygEditorPane {
         updateHeadings();
         updateCoordinate(0);
         scrollPane.setVvalue(0);
+        blockList.refreshVisible();
     }
 
     public void saveFile(File file) {
@@ -298,7 +323,13 @@ public class WysiwygEditorPane {
 
     public void jumpToLine(int line) {
         int offset = document.lineStart(Math.max(0, Math.min(line, document.lineCount() - 1)));
-        activateBlockAtOffset(offset, false);
+        if (sourceMode) {
+            sourceArea.select(sourceTextPos(offset));
+            return;
+        }
+        if (editable) {
+            activateBlockAtOffset(offset, false);
+        }
         scrollToOffset(offset);
     }
 
@@ -350,7 +381,8 @@ public class WysiwygEditorPane {
             refreshSourceStyles();
         } else {
             rebuildRenderer();
-            renderAll();
+            // 只重建可见块节点，不重新估算整篇文档高度，搜索时不卡顿
+            blockList.replaceRenderer(blockRenderer);
         }
     }
 
@@ -449,15 +481,8 @@ public class WysiwygEditorPane {
     private void renderAll() {
         activeEditor = null;
         dirtyInEditor = false;
-        blocksBox.getChildren().clear();
-        for (MarkdownBlock block : document.blocks()) {
-            blocksBox.getChildren().add(renderStatic(block));
-        }
-        if (blocksBox.getChildren().isEmpty()) {
-            Region spacer = new Region();
-            spacer.setMinHeight(40);
-            blocksBox.getChildren().add(spacer);
-        }
+        blockList.setContent(document, blockRenderer);
+        Platform.runLater(blockList::refreshVisible);
     }
 
     /** 块被点击：只替换新旧两个块的视图，避免整篇重建。 */
@@ -534,8 +559,8 @@ public class WysiwygEditorPane {
         // 只是点开看过、没有改动：仅把这一块还原成静态视图，避免整篇重排
         List<MarkdownBlock> blocks = document.blocks();
         int index = editor.index;
-        if (index >= 0 && index < blocks.size() && index < blocksBox.getChildren().size()) {
-            blocksBox.getChildren().set(index, renderStatic(blocks.get(index)));
+        if (index >= 0 && index < blocks.size()) {
+            blockList.restoreNode(index, renderStatic(blocks.get(index)));
         } else {
             renderAll();
         }
@@ -543,8 +568,11 @@ public class WysiwygEditorPane {
     }
 
     private void openEditor(int index, boolean caretToEnd, boolean fromClick) {
+        if (!editable) {
+            return;
+        }
         List<MarkdownBlock> blocks = document.blocks();
-        if (index < 0 || index >= blocks.size() || index >= blocksBox.getChildren().size()) {
+        if (index < 0 || index >= blocks.size()) {
             return;
         }
         MarkdownBlock block = blocks.get(index);
@@ -566,7 +594,7 @@ public class WysiwygEditorPane {
             }
         }
 
-        Node current = blocksBox.getChildren().get(index);
+        Node current = blockList.ensureNode(index);
         Insets padding = current instanceof Region region && region.getPadding() != null
                 ? region.getPadding() : Insets.EMPTY;
 
@@ -579,7 +607,7 @@ public class WysiwygEditorPane {
         }
         applyStyles(editor);
         installKeyHandlers(editor);
-        blocksBox.getChildren().set(index, editor.container);
+        blockList.setEditorNode(index, editor.container);
         activeEditor = editor;
 
         Platform.runLater(() -> {
@@ -1139,7 +1167,12 @@ public class WysiwygEditorPane {
             String line = document.line(block.startLine());
             String raw = block.type() == MarkdownBlock.Type.HEADING
                     ? BlockRenderer.stripAtxHeading(line) : line;
-            String text = InlineMarkdown.visibleText(raw).trim();
+            String text = headingTextCache.get(raw);
+            if (text == null) {
+                text = InlineMarkdown.visibleText(raw);
+                headingTextCache.put(raw, text);
+            }
+            text = text.trim();
             if (text.isEmpty()) {
                 continue;
             }
@@ -1156,20 +1189,18 @@ public class WysiwygEditorPane {
 
     private void scrollToOffset(int offset) {
         int index = document.blockIndexAtOffset(Math.max(0, Math.min(offset, document.text().length())));
-        if (index < 0 || index >= blocksBox.getChildren().size()) {
+        if (index < 0 || index >= blockList.blockCount()) {
             return;
         }
-        Node node = blocksBox.getChildren().get(index);
         Platform.runLater(() -> {
+            blockList.ensureNode(index);
             contentRoot.applyCss();
             contentRoot.layout();
-            Bounds bounds = node.getBoundsInParent();
-            double target = bounds.getMinY() * contentRoot.getHeight() / Math.max(1, blocksBox.getHeight());
-            if (bounds.getMinY() > 0) {
-                target = (bounds.getMinY() + node.getBoundsInParent().getHeight() / 2)
-                        / Math.max(1, blocksBox.getHeight());
-            }
+            double total = Math.max(1, blockList.totalHeight());
+            double contentHeight = Math.max(total, contentRoot.getHeight());
+            double target = blockList.topOf(index) / contentHeight;
             scrollPane.setVvalue(Math.max(0, Math.min(1, target)));
+            blockList.refreshVisible();
         });
     }
 
