@@ -1166,6 +1166,43 @@ public class WysiwygEditorPane {
         }
     }
 
+    /**
+     * 编辑态行内字体修正：中文回退字体丢失粗体字重、CJK 字体没有斜体字形。
+     *
+     * <p>RichTextFX 在布局阶段按样式类创建 {@link org.fxmisc.richtext.TextExt}
+     * 节点，所以这里在布局后统一检查文本节点：含中文且当前字体覆盖不了时，
+     * 显式换成 CJK 字体；需要斜体但字体没有斜体字形时，用剪切变换模拟倾斜。</p>
+     */
+    private void applyInlineFontSupport(StyleClassedTextArea area) {
+        for (var node : area.lookupAll(".text")) {
+            if (!(node instanceof org.fxmisc.richtext.TextExt text)) {
+                continue;
+            }
+            String content = text.getText();
+            if (content == null || content.isEmpty()) {
+                continue;
+            }
+            boolean code = text.getStyleClass().contains("md-code-inline");
+            boolean strong = text.getStyleClass().contains("md-strong");
+            boolean heading = text.getStyleClass().stream().anyMatch(c -> c.startsWith("md-h"));
+            boolean em = text.getStyleClass().contains("md-em");
+            if ((strong || heading) && InlineFonts.containsCjk(content)) {
+                String preferred = code ? InlineFonts.monoFamily() : areaFamily();
+                String desired = InlineFonts.ensureCoverage(preferred, content, code);
+                String current = text.getFont() == null ? null : text.getFont().getFamily();
+                if (!desired.equals(current)) {
+                    text.setStyle("-fx-font-family: \"" + desired.replace("\"", "") + "\";");
+                    text.applyCss();
+                }
+            } else if (!text.getStyle().isEmpty() && text.getStyle().contains("font-family")) {
+                // 加粗标记被删掉后恢复继承编辑区字体
+                text.setStyle("");
+                text.applyCss();
+            }
+            InlineFonts.applyOblique(text, em);
+        }
+    }
+
     private static Collection<String> paragraphClassesFor(MarkdownBlock block) {
         return switch (block.type()) {
             case HEADING, SETEXT_HEADING -> List.of("md-h" + block.headingLevel());
@@ -1354,6 +1391,7 @@ public class WysiwygEditorPane {
                 // setStyleSpans 只登记样式类，真正创建 Text 节点发生在布局阶段，
                 // 所以底色必须在布局后补；滚动、重排都会走到这里，不会漏。
                 paintSearchHitBackground(this);
+                applyInlineFontSupport(this);
             }
         };
         private final StackPane container = new StackPane();

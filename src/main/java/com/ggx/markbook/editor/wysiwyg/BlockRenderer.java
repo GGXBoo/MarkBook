@@ -490,8 +490,10 @@ public final class BlockRenderer {
                 continue;
             }
             TextExt node = new TextExt(text);
-            applyFont(node, fontFor(span, baseFont));
+            boolean em = span.styles().contains(InlineMarkdown.Style.EM);
+            applyFont(node, fontFor(span, baseFont, text));
             applyStyle(node, span);
+            InlineFonts.applyOblique(node, em);
             // 搜索命中必须按字符切分：整段套一个样式类会把整行都染色，
             // 用户看不到“命中的是哪几个字”。
             int globalStart = globalOffset + span.start();
@@ -503,6 +505,7 @@ public final class BlockRenderer {
                     runNode = new TextExt(text.substring(run[0], run[1]));
                     applyFont(runNode, node.getFont());
                     runNode.getStyleClass().addAll(node.getStyleClass());
+                    InlineFonts.applyOblique(runNode, em);
                 }
                 if (run[2] == 1) {
                     runNode.getStyleClass().add("md-search-hit");
@@ -595,7 +598,7 @@ public final class BlockRenderer {
     }
 
     /** 行内样式叠加在基础字体上：粗体、斜体、等宽。 */
-    private Font fontFor(InlineMarkdown.Span span, Font base) {
+    private Font fontFor(InlineMarkdown.Span span, Font base, String text) {
         boolean strong = span.styles().contains(InlineMarkdown.Style.STRONG);
         boolean em = span.styles().contains(InlineMarkdown.Style.EM);
         boolean code = span.styles().contains(InlineMarkdown.Style.CODE);
@@ -603,6 +606,12 @@ public final class BlockRenderer {
                 ? FontWeight.BOLD : FontWeight.NORMAL;
         FontPosture posture = em ? FontPosture.ITALIC : FontPosture.REGULAR;
         String family = code ? resolveFamily("mono", null) : base.getFamily();
+        // 用户设置拉丁字体时，中文会回退到 CJK 字体但丢失粗体字重；
+        // 加粗（含标题）且含中文时明确换成能覆盖中文的字体，粗体才会作用在
+        // 中文字形上。普通/斜体文本保持用户字体，斜体由剪切变换兜底。
+        if (weight == FontWeight.BOLD) {
+            family = InlineFonts.ensureCoverage(family, text, code);
+        }
         return Font.font(family, weight, posture, base.getSize());
     }
 
