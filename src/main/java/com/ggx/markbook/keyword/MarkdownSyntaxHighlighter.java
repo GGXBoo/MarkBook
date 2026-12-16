@@ -77,11 +77,11 @@ public class MarkdownSyntaxHighlighter
 		private String cssClass;
 		private String cssClass2;
 
-		static StyleClass custom(String cssClass) {
+		static synchronized StyleClass custom(String cssClass) {
 			return custom(cssClass, null);
 		}
 
-		static StyleClass custom(String cssClass, String cssClass2) {
+		static synchronized StyleClass custom(String cssClass, String cssClass2) {
 			StyleClass styleClass = customMap.get(cssClass);
 			if (styleClass != null)
 				return styleClass;
@@ -98,7 +98,8 @@ public class MarkdownSyntaxHighlighter
 		}
 	};
 
-	private static final HashMap<Long, Collection<String>> styleClassesCache = new HashMap<>();
+	private static final java.util.concurrent.ConcurrentHashMap<Long, Collection<String>> styleClassesCache =
+			new java.util.concurrent.ConcurrentHashMap<>();
 	private static final HashMap<Class<? extends Node>, StyleClass> node2style = new HashMap<>();
 	private static final HashMap<Class<? extends Node>, StyleClass> node2lineStyle = new HashMap<>();
 

@@ -3,6 +3,7 @@ package com.ggx.markbook.editor.wysiwyg;
 import com.ggx.markbook.keyword.MarkdownSourceDecorator;
 import com.ggx.markbook.options.Options;
 import com.ggx.markbook.utils.Range;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -23,6 +24,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+import javafx.util.Duration;
 import jfx.incubator.scene.control.richtext.CodeArea;
 import jfx.incubator.scene.control.richtext.LineEnding;
 import jfx.incubator.scene.control.richtext.SelectionSegment;
@@ -87,6 +89,9 @@ public class WysiwygEditorPane {
     private boolean sourceMode;
     /** 源码区内容是否落后于 document。只在进入源码模式时才同步，避免打开大文件时解析整篇高亮。 */
     private boolean sourceStale = true;
+    /** 源码模式编辑防抖：停顿后才重建 MarkdownDocument 与高亮，避免每次按键全量解析。 */
+    private final PauseTransition sourcePause = new PauseTransition(Duration.millis(250));
+    private boolean sourceDirty;
     private boolean editable = true;
     private boolean suppress;
     private BlockEditor activeEditor;
@@ -149,9 +154,11 @@ public class WysiwygEditorPane {
         sourceArea.getModel().addListener(this::onSourceContentChange);
         sourceArea.caretPositionProperty().addListener((obs, oldValue, value) -> {
             if (value != null) {
-                updateCoordinate(sourceOffset(value));
+                updateSourceCoordinate(value);
             }
         });
+        sourceDecorator.setOnStylesReady(this::refreshSourceStyles);
+        sourcePause.setOnFinished(event -> applyPendingSourceEdit());
 
         // 记录按下位置：切换块后据此把光标落到用户实际点击的位置
         root.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
@@ -186,10 +193,12 @@ public class WysiwygEditorPane {
     }
 
     public MarkdownDocument getDocument() {
+        flushSourceEdits();
         return document;
     }
 
     public String getMarkDownText() {
+        flushSourceEdits();
         return document.text();
     }
 
@@ -261,8 +270,8 @@ public class WysiwygEditorPane {
         if (sourceMode) {
             commitEditing();
         } else {
-            document = MarkdownDocument.of(sourceArea.getText());
-            markDownText.set(document.text());
+            // flushSourceEdits 后 document 已经与源码区一致，无需再次解析全文
+            flushSourceEdits();
         }
         this.sourceMode = sourceMode;
         updateModeVisibility();
@@ -289,12 +298,45 @@ public class WysiwygEditorPane {
         boolean oldSuppress = suppress;
         suppress = true;
         try {
-            sourceArea.setText(document.text());
+            sourcePause.stop();
+            sourceDirty = false;
+            String text = document.text();
+            // 先清掉旧样式再替换文本，替换完成后再提交新文本触发高亮计算：
+            // CodeArea.setText 会回调装饰器 handleChange，顺序反了会把刚算好的结果作废。
+            sourceDecorator.reset();
+            sourceArea.setText(text);
             sourceArea.clearUndoRedo();
+            sourceDecorator.setText(text);
         } finally {
             suppress = oldSuppress;
         }
         sourceStale = false;
+        refreshSourceStyles();
+    }
+
+    /** 源码模式编辑停顿后的处理：重建文档（含标题/大纲）并后台重算高亮。 */
+    private void applyPendingSourceEdit() {
+        if (!sourceDirty || !sourceMode) {
+            return;
+        }
+        sourceDirty = false;
+        String text = sourceArea.getText();
+        document = MarkdownDocument.of(text);
+        markDownText.set(text);
+        sourceDecorator.setText(text);
+        updateHeadings();
+        TextPos caret = sourceArea.getCaretPosition();
+        if (caret != null) {
+            updateCoordinate(sourceOffset(caret));
+        }
+    }
+
+    /** 立即提交源码模式下尚未落盘到 document 的编辑（保存/导出/查找/切回前调用）。 */
+    public void flushSourceEdits() {
+        if (sourceDirty && Platform.isFxApplicationThread()) {
+            sourcePause.stop();
+            applyPendingSourceEdit();
+        }
     }
 
     private void updateModeVisibility() {
@@ -310,6 +352,9 @@ public class WysiwygEditorPane {
         document = MarkdownDocument.of(text);
         history.clear();
         sourceStale = true;
+        sourcePause.stop();
+        sourceDirty = false;
+        sourceDecorator.reset();
         // 源码区不可见时不在打开文件时灌入整篇文本：
         // CodeArea.setText + 全量语法解析对 5MB 文档要好几秒到十几秒，
         // 等用户真正切到源码模式时再按需同步。
@@ -325,6 +370,7 @@ public class WysiwygEditorPane {
     }
 
     public void saveFile(File file) {
+        flushSourceEdits();
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(file, false))) {
             writer.write(document.text());
             writer.flush();
@@ -334,6 +380,7 @@ public class WysiwygEditorPane {
     }
 
     public void jumpToLine(int line) {
+        flushSourceEdits();
         int offset = document.lineStart(Math.max(0, Math.min(line, document.lineCount() - 1)));
         if (sourceMode) {
             sourceArea.select(sourceTextPos(offset));
@@ -349,7 +396,14 @@ public class WysiwygEditorPane {
     public int caretOffset() {
         if (sourceMode) {
             TextPos caret = sourceArea.getCaretPosition();
-            return caret == null ? 0 : sourceOffset(caret);
+            if (caret == null) {
+                return 0;
+            }
+            if (sourceDirty) {
+                // 尚未落盘时用 charIndex（整篇字符偏移）兜底
+                return Math.max(0, caret.charIndex());
+            }
+            return sourceOffset(caret);
         }
         return activeEditor == null ? 0 : activeEditor.startOffset + activeEditor.area.getCaretPosition();
     }
@@ -399,9 +453,17 @@ public class WysiwygEditorPane {
     }
 
     private void refreshSourceStyles() {
+        if (!sourceMode || sourceStale) {
+            return;
+        }
         StyledTextModel model = sourceArea.getModel();
         if (model != null) {
             model.fireStyleChangeEvent(TextPos.ZERO, model.getDocumentEnd());
+        }
+        // 样式变化不会改变文本，光标坐标保持不变
+        TextPos caret = sourceArea.getCaretPosition();
+        if (caret != null) {
+            updateSourceCoordinate(caret);
         }
     }
 
@@ -413,6 +475,7 @@ public class WysiwygEditorPane {
         if (hit == null) {
             return;
         }
+        flushSourceEdits();
         if (sourceMode) {
             sourceArea.select(sourceTextPos(hit.start), sourceTextPos(hit.end));
             return;
@@ -422,6 +485,7 @@ public class WysiwygEditorPane {
 
     /** 把当前命中全部替换，作为一次可撤销的编辑。 */
     public void replaceAll(String replacement) {
+        flushSourceEdits();
         List<Range> hits = searchHits;
         if (hits.isEmpty()) {
             return;
@@ -1095,11 +1159,11 @@ public class WysiwygEditorPane {
         if (!change.isEdit() || suppress) {
             return;
         }
-        String newValue = sourceArea.getText();
-        document = MarkdownDocument.of(newValue);
-        markDownText.set(newValue);
+        // 每次按键都对几 MB 文本做 splitLines + 分块解析会卡住输入；
+        // 这里只打标记，停顿后统一重建文档与标题大纲。
+        sourceDirty = true;
         sourceStale = false;
-        updateHeadings();
+        sourcePause.playFromStart();
     }
 
     /** 整篇文本全局偏移换算成 TextPos（行号 + 行内偏移）。 */
@@ -1108,30 +1172,44 @@ public class WysiwygEditorPane {
         if (model == null) {
             return TextPos.ZERO;
         }
-        int remaining = Math.max(0, offset);
-        int count = model.size();
-        for (int i = 0; i < count; i++) {
-            String line = model.getPlainText(i);
-            if (i == count - 1 || remaining <= line.length()) {
-                return TextPos.ofLeading(i, Math.min(remaining, line.length()));
-            }
-            remaining -= line.length() + 1;
+        int clamped = Math.max(0, Math.min(offset, document.text().length()));
+        int line = document.offsetToLine(clamped);
+        if (line >= model.size()) {
+            return model.getDocumentEnd();
         }
-        return model.getDocumentEnd();
+        int column = clamped - document.lineStart(line);
+        return TextPos.ofLeading(line, Math.min(column, model.getPlainText(line).length()));
     }
 
     /** TextPos（行号 + 行内偏移）换算成整篇文本的全局偏移。 */
     private int sourceOffset(TextPos pos) {
+        if (pos == null) {
+            return 0;
+        }
         StyledTextModel model = sourceArea.getModel();
-        if (model == null || pos == null) {
+        if (model == null) {
             return 0;
         }
         int index = Math.max(0, Math.min(pos.index(), model.size() - 1));
+        if (index < document.lineCount()) {
+            return document.lineStart(index)
+                    + Math.max(0, Math.min(pos.offset(), model.getPlainText(index).length()));
+        }
+        // 源码编辑尚未落盘时行数可能多于旧 document，逐个累加兜底
         int offset = 0;
         for (int i = 0; i < index; i++) {
             offset += model.getPlainText(i).length() + 1;
         }
         return offset + Math.max(0, Math.min(pos.offset(), model.getPlainText(index).length()));
+    }
+
+    private void updateSourceCoordinate(TextPos pos) {
+        if (sourceDirty) {
+            // 文档尚未重建，先用模型里的行号即时反馈
+            coordinate.set((pos.index() + 1) + ":" + pos.offset());
+            return;
+        }
+        updateCoordinate(sourceOffset(pos));
     }
 
     /** 源码模式选区文本，跨行以 \n 连接。 */
