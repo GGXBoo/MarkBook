@@ -352,8 +352,12 @@
 
 .outline-pane {
     -fx-background-color: -surface;
-    -fx-padding: 8 6;
-    -fx-spacing: 1;
+    -fx-padding: 4 0;
+}
+
+.outline-pane .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 1 6;
 }
 
 .outline-pane .hyperlink {

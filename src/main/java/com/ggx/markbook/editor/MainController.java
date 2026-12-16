@@ -93,7 +93,7 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public MenuItem previewAction;
     @FXML
-    public VBox outLine;
+    public ListView<WysiwygEditorPane.Heading> outLine;
 
 
     private final Image folderIcon = new Image(ClassLoader.getSystemResourceAsStream("icons/folder_16.png"));
@@ -145,20 +145,33 @@ public class MainController implements Initializable, TreeListAction, Runnable {
 
         EventStreams.changesOf(toggle.selectedToggleProperty()).subscribe(this::changeEditorView);
 
-        editor.headings().addListener((javafx.collections.ListChangeListener<WysiwygEditorPane.Heading>)
-                change -> rebuildOutline());
-    }
+        // 大纲用虚拟化 ListView：几千个标题时也只创建可见单元格，
+        // 之前一次性为所有标题建 Hyperlink，大文档光建大纲就要好几秒。
+        outLine.setCellFactory(list -> new ListCell<>() {
+            private final Hyperlink link = new Hyperlink();
 
-    /** 用编辑器解析出的大纲重建右侧目录。 */
-    private void rebuildOutline() {
-        outLine.getChildren().clear();
-        for (WysiwygEditorPane.Heading heading : editor.headings()) {
-            Hyperlink hyperlink = new Hyperlink("  ".repeat(Math.max(0, heading.level() - 1)) + heading.text());
-            hyperlink.getStyleClass().add("test");
-            int line = heading.line();
-            hyperlink.setOnAction(event -> editor.jumpToLine(line));
-            outLine.getChildren().add(hyperlink);
-        }
+            {
+                link.getStyleClass().add("hyperlink");
+                link.setOnAction(event -> {
+                    WysiwygEditorPane.Heading heading = getItem();
+                    if (heading != null) {
+                        editor.jumpToLine(heading.line());
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(WysiwygEditorPane.Heading heading, boolean empty) {
+                super.updateItem(heading, empty);
+                if (empty || heading == null) {
+                    setGraphic(null);
+                } else {
+                    link.setText("  ".repeat(Math.max(0, heading.level() - 1)) + heading.text());
+                    setGraphic(link);
+                }
+            }
+        });
+        outLine.setItems(editor.headings());
     }
 
     private void changeEditorView(Change<Toggle> toggleChange) {
@@ -302,7 +315,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         changeTextType(file);
         rootPane.setCursor(Cursor.WAIT);
         showEditor(true);
-        outLine.getChildren().clear();
         CompletableFuture.supplyAsync(() -> {
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new FileReader(file))) {

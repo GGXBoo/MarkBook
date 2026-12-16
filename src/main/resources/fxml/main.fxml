@@ -192,9 +192,7 @@
                     <center>
                         <StackPane>
                             <TreeView  fx:id="treeView" SplitPane.resizableWithParent="false"/>
-                            <VBox visible="false" managed="false" fx:id="outLine" styleClass="outline-pane" SplitPane.resizableWithParent="false">
-
-                            </VBox>
+                            <ListView visible="false" managed="false" fx:id="outLine" styleClass="outline-pane" SplitPane.resizableWithParent="false"/>
                         </StackPane>
                     </center>
                 </BorderPane>

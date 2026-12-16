@@ -85,13 +85,14 @@ public class WysiwygEditorPane {
     private BlockRenderer blockRenderer;
     private Path baseDir;
     private boolean sourceMode;
+    /** 源码区内容是否落后于 document。只在进入源码模式时才同步，避免打开大文件时解析整篇高亮。 */
+    private boolean sourceStale = true;
     private boolean editable = true;
     private boolean suppress;
     private BlockEditor activeEditor;
     /** 当前编辑控件是否真的改动过文本；未改动时提交无需整篇重绘。 */
     private boolean dirtyInEditor;
     private List<Range> searchHits = List.of();
-    private String headingSignature = "";
     /** 标题原文 → 去掉行内标记后的可见文本；避免每次输入都重新解析所有标题。 */
     private final java.util.Map<String, String> headingTextCache =
             new java.util.LinkedHashMap<>(64, 0.75f, true) {
@@ -265,24 +266,35 @@ public class WysiwygEditorPane {
         }
         this.sourceMode = sourceMode;
         updateModeVisibility();
-        suppress = true;
-        try {
-            if (sourceMode) {
-                sourceArea.setText(document.text());
-                sourceArea.select(TextPos.ZERO);
-                sourceArea.clearUndoRedo();
-                sourceArea.requestFocus();
-            } else {
-                history.clear();
+        if (sourceMode) {
+            if (sourceStale) {
+                refreshSourceFromDocument();
             }
-        } finally {
-            suppress = false;
+            sourceArea.select(TextPos.ZERO);
+            sourceArea.clearUndoRedo();
+            sourceArea.requestFocus();
+        } else {
+            sourceStale = false;
+            history.clear();
         }
         if (sourceMode) {
             updateHeadings();
         } else {
             renderAll();
         }
+    }
+
+    /** 把当前文档同步到源码区（仅进入源码模式或源码区可见时调用）。 */
+    private void refreshSourceFromDocument() {
+        boolean oldSuppress = suppress;
+        suppress = true;
+        try {
+            sourceArea.setText(document.text());
+            sourceArea.clearUndoRedo();
+        } finally {
+            suppress = oldSuppress;
+        }
+        sourceStale = false;
     }
 
     private void updateModeVisibility() {
@@ -297,12 +309,12 @@ public class WysiwygEditorPane {
         activeEditor = null;
         document = MarkdownDocument.of(text);
         history.clear();
-        suppress = true;
-        try {
-            sourceArea.setText(document.text());
-            sourceArea.clearUndoRedo();
-        } finally {
-            suppress = false;
+        sourceStale = true;
+        // 源码区不可见时不在打开文件时灌入整篇文本：
+        // CodeArea.setText + 全量语法解析对 5MB 文档要好几秒到十几秒，
+        // 等用户真正切到源码模式时再按需同步。
+        if (sourceMode) {
+            refreshSourceFromDocument();
         }
         markDownText.set(document.text());
         renderAll();
@@ -423,14 +435,10 @@ public class WysiwygEditorPane {
         activeEditor = null;
         document = MarkdownDocument.of(sb.toString());
         markDownText.set(document.text());
+        sourceStale = true;
         if (sourceMode) {
-            suppress = true;
-            try {
-                sourceArea.setText(document.text());
-                sourceArea.select(TextPos.ZERO);
-            } finally {
-                suppress = false;
-            }
+            refreshSourceFromDocument();
+            sourceArea.select(TextPos.ZERO);
         } else {
             renderAll();
         }
@@ -463,6 +471,7 @@ public class WysiwygEditorPane {
         activeEditor = null;
         document = MarkdownDocument.of(text);
         markDownText.set(text);
+        sourceStale = true;
         renderAll();
         updateHeadings();
     }
@@ -530,6 +539,7 @@ public class WysiwygEditorPane {
         String text = document.text();
         document = document.insert(text.length(), text.endsWith("\n") ? "\n" : "\n\n");
         markDownText.set(document.text());
+        sourceStale = true;
         renderAll();
         updateHeadings();
         openEditor(document.blocks().size() - 1, true, false);
@@ -735,6 +745,7 @@ public class WysiwygEditorPane {
         document = document.replaceRange(start, end, newValue);
         editor.length = newValue.length();
         dirtyInEditor = true;
+        sourceStale = true;
         markDownText.set(document.text());
 
         // 块类型可能因这次输入而改变（例如在段首打出 "# " 变成标题），
@@ -882,6 +893,7 @@ public class WysiwygEditorPane {
         activeEditor = null;
         document = document.replaceRange(offset - 1, offset, "");
         markDownText.set(document.text());
+        sourceStale = true;
         int caret = offset - 1;
         int index = document.blockIndexAtOffset(caret);
         String source = document.blockSource(document.blocks().get(index));
@@ -1086,6 +1098,7 @@ public class WysiwygEditorPane {
         String newValue = sourceArea.getText();
         document = MarkdownDocument.of(newValue);
         markDownText.set(newValue);
+        sourceStale = false;
         updateHeadings();
     }
 
@@ -1159,7 +1172,6 @@ public class WysiwygEditorPane {
 
     private void updateHeadings() {
         List<Heading> found = new ArrayList<>();
-        StringBuilder signature = new StringBuilder();
         for (MarkdownBlock block : document.blocks()) {
             if (!block.type().isHeading()) {
                 continue;
@@ -1177,11 +1189,8 @@ public class WysiwygEditorPane {
                 continue;
             }
             found.add(new Heading(block.startLine(), block.headingLevel(), text));
-            signature.append(block.startLine()).append(':').append(block.headingLevel())
-                    .append(':').append(text).append('\n');
         }
-        if (!signature.toString().equals(headingSignature)) {
-            headingSignature = signature.toString();
+        if (!found.equals(headings)) {
             headings.setAll(found);
             title.set(document.text());
         }
