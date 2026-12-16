@@ -11,10 +11,12 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -109,6 +111,8 @@ public class WysiwygEditorPane {
 
     private double lastPressSceneX;
     private double lastPressSceneY;
+    /** 挂在 Scene 上的撤销/重做快捷键过滤器：焦点不在编辑控件时也要生效。 */
+    private final EventHandler<KeyEvent> shortcutFilter = this::handleShortcut;
 
     public WysiwygEditorPane() {
         blockRenderer = new BlockRenderer(null, this::onBlockActivated, searchHits);
@@ -160,6 +164,19 @@ public class WysiwygEditorPane {
         sourceDecorator.setOnStylesReady(this::refreshSourceStyles);
         sourcePause.setOnFinished(event -> applyPendingSourceEdit());
 
+        // 撤销/重做快捷键挂在 Scene 上：块编辑提交、撤销恢复都会重建节点，
+        // 焦点可能落到编辑器之外的控件（侧边栏按钮等），挂在编辑器根节点上
+        // 的过滤器收不到后续按键，表现为只能撤销一次、之后再按 Ctrl+Z 无效。
+        root.setFocusTraversable(true);
+        root.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, shortcutFilter);
+            }
+            if (newScene != null) {
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, shortcutFilter);
+            }
+        });
+
         // 记录按下位置：切换块后据此把光标落到用户实际点击的位置
         root.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             lastPressSceneX = event.getSceneX();
@@ -180,6 +197,35 @@ public class WysiwygEditorPane {
         Options.fontFamilyProperty().addListener((obs, oldValue, value) -> applyFontSettings());
 
         renderAll();
+    }
+
+    private void handleShortcut(KeyEvent event) {
+        if (!event.isShortcutDown()) {
+            return;
+        }
+        KeyCode code = event.getCode();
+        if (code != KeyCode.Z && code != KeyCode.Y) {
+            return;
+        }
+        Scene scene = root.getScene();
+        if (scene != null) {
+            Node focus = scene.getFocusOwner();
+            if (focus instanceof javafx.scene.control.TextInputControl
+                    && !(focus instanceof StyleClassedTextArea)) {
+                // 查找框、设置里的输入框等自己处理快捷键
+                return;
+            }
+        }
+        if (code == KeyCode.Z) {
+            if (event.isShiftDown()) {
+                redo();
+            } else {
+                undo();
+            }
+        } else {
+            redo();
+        }
+        event.consume();
     }
 
     // ---- 对外接口 ----
@@ -538,6 +584,8 @@ public class WysiwygEditorPane {
         sourceStale = true;
         renderAll();
         updateHeadings();
+        // 恢复时整篇重建会移除当前焦点节点；抢回焦点，避免落到侧边栏按钮上
+        root.requestFocus();
     }
 
     // ---- 渲染 ----
@@ -628,6 +676,7 @@ public class WysiwygEditorPane {
             // 文本变了：行号可能整体偏移，全部视图都需要重建
             renderAll();
             updateHeadings();
+            root.requestFocus();
             return;
         }
         // 只是点开看过、没有改动：仅把这一块还原成静态视图，避免整篇重排
