@@ -139,6 +139,19 @@
     -fx-padding: 0;
 }
 
+/* JavaFX 滑块最小长度 = 1.5 × 滚动条宽度，宽度取自两端按钮的 prefWidth。
+   按钮 padding/箭头都为 0 时宽度也是 0，大文档下按比例算出的滑块
+   会被压成 1 像素而看不见。给按钮留出与滚动条等宽的空白即可恢复。 */
+.scroll-bar:vertical > .increment-button,
+.scroll-bar:vertical > .decrement-button {
+    -fx-padding: 0 5.5 0 5.5;
+}
+
+.scroll-bar:horizontal > .increment-button,
+.scroll-bar:horizontal > .decrement-button {
+    -fx-padding: 5.5 0 5.5 0;
+}
+
 .scroll-bar > .increment-button > .increment-arrow,
 .scroll-bar > .decrement-button > .decrement-arrow {
     -fx-background-color: transparent;
