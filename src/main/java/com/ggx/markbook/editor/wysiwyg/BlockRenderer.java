@@ -490,7 +490,7 @@ public final class BlockRenderer {
                 continue;
             }
             TextExt node = new TextExt(text);
-            node.setFont(fontFor(span, baseFont));
+            applyFont(node, fontFor(span, baseFont));
             applyStyle(node, span);
             // 搜索命中必须按字符切分：整段套一个样式类会把整行都染色，
             // 用户看不到“命中的是哪几个字”。
@@ -501,7 +501,7 @@ public final class BlockRenderer {
                     runNode = node;
                 } else {
                     runNode = new TextExt(text.substring(run[0], run[1]));
-                    runNode.setFont(node.getFont());
+                    applyFont(runNode, node.getFont());
                     runNode.getStyleClass().addAll(node.getStyleClass());
                 }
                 if (run[2] == 1) {
@@ -659,6 +659,31 @@ public final class BlockRenderer {
             }
         }
         return runs;
+    }
+
+    /**
+     * 设置文本节点的字体。
+     *
+     * <p>不能只调用 {@code setFont()}：JavaFX 的 CSS 优先级高于代码设置的字体，
+     * 块 hover 触发样式重算时，根节点的 {@code -fx-font-size: 13px} 会把
+     * {@code setFont()} 的结果覆盖掉，表现为鼠标移过行内样式时文字缩水、
+     * 移开又恢复。这里同时把字体写入内联样式，内联样式优先级最高，重算后
+     * 仍保持代码计算的字号、字体与粗细。</p>
+     */
+    private static void applyFont(TextExt node, Font font) {
+        node.setFont(font);
+        String style = font.getStyle() == null ? "" : font.getStyle().toLowerCase();
+        String family = font.getFamily() == null ? "System" : font.getFamily().replace("\"", "");
+        StringBuilder css = new StringBuilder();
+        css.append("-fx-font-family: \"").append(family).append("\";");
+        css.append("-fx-font-size: ").append(font.getSize()).append("px;");
+        if (style.contains("bold")) {
+            css.append("-fx-font-weight: bold;");
+        }
+        if (style.contains("italic") || style.contains("oblique")) {
+            css.append("-fx-font-style: italic;");
+        }
+        node.setStyle(css.toString());
     }
 
     private static void applyStyle(TextExt node, InlineMarkdown.Span span) {

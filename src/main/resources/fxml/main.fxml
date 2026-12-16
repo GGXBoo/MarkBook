@@ -198,60 +198,30 @@
                 </BorderPane>
                 <BorderPane fx:id="rightPane">
                     <top>
-                        <VBox styleClass="editor-header">
-                            <StackPane styleClass="topbar" prefHeight="38">
-                                <StackPane fx:id="leftBtn" onMouseClicked="#doBack" StackPane.alignment="CENTER_LEFT"
-                                           styleClass="icon-button" prefWidth="34" prefHeight="30" maxWidth="34">
-                                    <VBox fx:id="jfxHamburger" maxWidth="20" maxHeight="10" alignment="CENTER">
-                                        <StackPane.margin>
-                                            <Insets left="7" right="7"/>
-                                        </StackPane.margin>
-                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
-                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
-                                        </Rectangle>
-                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
-                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
-                                        </Rectangle>
-                                        <Rectangle width="16" height="2" styleClass="hamburger-line">
-                                            <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
-                                        </Rectangle>
-                                    </VBox>
-                                </StackPane>
-                                <fx:define>
-                                    <ToggleGroup fx:id="toggle"/>
-                                </fx:define>
-                                <HBox fx:id="toggleContainer" visible="false" alignment="CENTER"
-                                      styleClass="segment-group" StackPane.alignment="CENTER"
-                                      maxHeight="28" maxWidth="116" prefHeight="26">
-                                    <RadioButton fx:id="editor" toggleGroup="$toggle" styleClass="segment"
-                                                 prefWidth="52" selected="true" alignment="CENTER">
-                                        <tooltip>
-                                            <Tooltip text="所见即所得"/>
-                                        </tooltip>
-                                        <graphic>
-                                            <ImageView>
-                                                <Image url="@/icons/edit_16.png"/>
-                                            </ImageView>
-                                        </graphic>
-                                    </RadioButton>
-                                    <RadioButton fx:id="source" toggleGroup="$toggle" styleClass="segment"
-                                                 prefWidth="52" alignment="CENTER">
-                                        <tooltip>
-                                            <Tooltip text="源码"/>
-                                        </tooltip>
-                                        <graphic>
-                                            <ImageView>
-                                                <Image url="@/icons/code_16.png"/>
-                                            </ImageView>
-                                        </graphic>
-                                    </RadioButton>
-                                </HBox>
+                        <HBox styleClass="topbar" alignment="CENTER_LEFT" prefHeight="40" spacing="4">
+                            <StackPane fx:id="leftBtn" onMouseClicked="#doBack"
+                                       styleClass="icon-button" prefWidth="34" prefHeight="30" maxWidth="34">
+                                <VBox fx:id="jfxHamburger" maxWidth="20" maxHeight="10" alignment="CENTER">
+                                    <StackPane.margin>
+                                        <Insets left="7" right="7"/>
+                                    </StackPane.margin>
+                                    <Rectangle width="16" height="2" styleClass="hamburger-line">
+                                        <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                    </Rectangle>
+                                    <Rectangle width="16" height="2" styleClass="hamburger-line">
+                                        <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                    </Rectangle>
+                                    <Rectangle width="16" height="2" styleClass="hamburger-line">
+                                        <VBox.margin><Insets top="1" bottom="1"/></VBox.margin>
+                                    </Rectangle>
+                                </VBox>
                             </StackPane>
-                            <Separator orientation="HORIZONTAL"/>
-                            <ToolBar fx:id="titleBar" styleClass="title-bar" visible="false" managed="false">
-                                <Label fx:id="title"/>
-                            </ToolBar>
-                        </VBox>
+                            <HBox fx:id="editorTitleBox" visible="false" managed="false"
+                                  alignment="CENTER_LEFT" spacing="8" HBox.hgrow="ALWAYS">
+                                <Label fx:id="title" styleClass="editor-title-name"/>
+                                <Label fx:id="fileMeta" styleClass="editor-file-meta"/>
+                            </HBox>
+                        </HBox>
                     </top>
 
                     <center>

@@ -27,8 +27,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
-import org.reactfx.Change;
-import org.reactfx.EventStreams;
 
 import java.io.*;
 import java.net.URISyntaxException;
@@ -69,13 +67,11 @@ public class MainController implements Initializable, TreeListAction, Runnable {
     @FXML
     public BorderPane rightPane;
     @FXML
-    public ToggleGroup toggle;
+    public HBox editorTitleBox;
     @FXML
-    public HBox toggleContainer;
+    public Label fileMeta;
     @FXML
     public MenuItem save;
-    @FXML
-    public ToolBar titleBar;
     @FXML
     public MenuItem findAction;
     @FXML
@@ -143,8 +139,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         updateWelcomeText();
         jfxHamburger.setMaxSize(20, 10);
 
-        EventStreams.changesOf(toggle.selectedToggleProperty()).subscribe(this::changeEditorView);
-
         // 大纲用虚拟化 ListView：几千个标题时也只创建可见单元格，
         // 之前一次性为所有标题建 Hyperlink，大文档光建大纲就要好几秒。
         outLine.setCellFactory(list -> new ListCell<>() {
@@ -172,30 +166,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
             }
         });
         outLine.setItems(editor.headings());
-    }
-
-    private void changeEditorView(Change<Toggle> toggleChange) {
-        if (toggleChange.getNewValue() == null) {
-            return;
-        }
-        RadioButton rb = (RadioButton) toggleChange.getNewValue();
-        // 统一为单栏布局，右侧不再放 WebView 预览
-        rightPane.setRight(null);
-        rightPane.setCenter(editorContainer);
-        switch (rb.getId()) {
-            case "editor" -> {
-                // 所见即所得
-                editor.setEditable(true);
-                editor.setSourceMode(false);
-            }
-            case "source" -> {
-                // 源码模式：带语法高亮的纯文本
-                editor.setSourceMode(true);
-                editor.setEditable(true);
-            }
-            default -> {
-            }
-        }
     }
 
     private void searchFile(File fileOrDir, TreeItem<File> rootItem) {
@@ -346,6 +316,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == file) {
             title.setGraphic(null);
             title.setText(null);
+            title.setTooltip(null);
+            fileMeta.setText(null);
             showEditor(false);
             currentFile = null;
             deleteFileAction();
@@ -365,6 +337,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (deletingOpenFile) {
             title.setGraphic(null);
             title.setText(null);
+            title.setTooltip(null);
+            fileMeta.setText(null);
             showEditor(false);
             currentFile = null;
             deleteFileAction();
@@ -466,9 +440,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         editorAction.setDisable(false);
         sourceAction.setDisable(false);
         previewAction.setDisable(false);
-        titleBar.setVisible(true);
-        titleBar.setManaged(true);
-        toggleContainer.setVisible(true);
+        editorTitleBox.setVisible(true);
+        editorTitleBox.setManaged(true);
         footerPane.showCoordinate(true);
         footerPane.showTextType(true);
     }
@@ -482,9 +455,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         editorAction.setDisable(true);
         sourceAction.setDisable(true);
         previewAction.setDisable(true);
-        titleBar.setVisible(false);
-        titleBar.setManaged(false);
-        toggleContainer.setVisible(false);
+        editorTitleBox.setVisible(false);
+        editorTitleBox.setManaged(false);
         footerPane.showCoordinate(false);
         footerPane.showTextType(false);
     }
@@ -496,11 +468,15 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         deleteFileAction();
         title.setText(null);
         title.setGraphic(null);
+        title.setTooltip(null);
+        fileMeta.setText(null);
     }
 
     private void changeTextType(File file) {
         footerPane.setTextType(FooterPane.TextType.None);
-        title.setText(FileUtil.prefixName(file) + " " + DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.CHINESE).format(file.lastModified()));
+        title.setText(file.getName());
+        title.setTooltip(new Tooltip(file.getAbsolutePath()));
+        fileMeta.setText(DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.CHINESE).format(file.lastModified()));
         if (file.getName().endsWith(".md")) {
             title.setGraphic(new ImageView(new Image(ClassLoader.getSystemResourceAsStream("icons/md_24.png"))));
             footerPane.setTextType(FooterPane.TextType.MarkDown);
@@ -523,7 +499,8 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        toggle.selectToggle(toggle.getToggles().get(0));
+        editor.setSourceMode(false);
+        editor.setEditable(true);
     }
 
     @FXML
@@ -531,10 +508,11 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         if (currentFile == null) {
             return;
         }
-        toggle.selectToggle(toggle.getToggles().get(1));
+        editor.setSourceMode(true);
+        editor.setEditable(true);
     }
 
-    /** 阅读模式：渲染排版但不接受编辑。不占分段控件，只从菜单进入。 */
+    /** 阅读模式：渲染排版但不接受编辑。 */
     @FXML
     public void changePreview() {
         if (currentFile == null) {
@@ -542,9 +520,6 @@ public class MainController implements Initializable, TreeListAction, Runnable {
         }
         editor.setSourceMode(false);
         editor.setEditable(false);
-        // 阅读模式不属于任何一个分段：清空选中态，
-        // 这样再点任一分段都会触发变更事件，不会卡在只读出不来。
-        toggle.selectToggle(null);
     }
 
     @FXML

@@ -393,28 +393,21 @@
 
 /*---- editor header ----*/
 
-.editor-header {
-    -fx-background-color: -surface;
-}
-
 .topbar {
     -fx-background-color: -surface;
     -fx-border-color: transparent transparent -border transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-padding: 0 10;
+    -fx-padding: 0 14 0 8;
 }
 
-.title-bar {
-    -fx-background-color: -surface;
-    -fx-border-color: transparent transparent -border transparent;
-    -fx-border-width: 0 0 1 0;
-    -fx-padding: 5 14;
-    -fx-spacing: 8;
-}
-
-.title-bar .label {
+.editor-title-name {
     -fx-font-weight: bold;
     -fx-text-fill: -text;
+}
+
+.editor-file-meta {
+    -fx-text-fill: -text-muted;
+    -fx-font-size: 12px;
 }
 
 /* 图标按钮(汉堡菜单、查找条上的小按钮) */
