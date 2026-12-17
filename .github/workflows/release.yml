@@ -1,0 +1,86 @@
+name: Release
+
+# 推送 v* 或纯数字版本标签（如 0.1.0）时自动构建三端安装包并创建 GitHub Release；
+# 也可以在 Actions 页面手动触发（手动触发只构建产物，不创建 Release）。
+#   git tag 0.1.0        # 或 git tag v0.1.0，两者都会被 Gradle 解析为版本 0.1.0
+#   git push origin 0.1.0
+on:
+  push:
+    tags:
+      - 'v*'
+      - '[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            packageType: deb
+            artifact: linux-deb
+          - os: windows-latest
+            packageType: exe
+            artifact: windows-exe
+          - os: macos-latest
+            packageType: dmg
+            artifact: macos-dmg
+          # 如需同时发布 Intel Mac 版本，可取消注释（macos-13 为 x86_64）：
+          # - os: macos-13
+          #   packageType: dmg
+          #   artifact: macos-x64-dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 需要完整历史与标签，Gradle 通过 `git describe --tags --exact-match` 读取版本号
+          fetch-depth: 0
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@v4
+        with:
+          java-version: '27'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build package
+        shell: bash
+        run: ./gradlew packageApp -PpackageType=${{ matrix.packageType }} --console=plain
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarkBook-${{ matrix.artifact }}
+          path: build/jpackage/output/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: package
+    # 只有推送 tag 时才创建 Release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List files
+        run: find dist -maxdepth 2 -type f -printf '%P  %s bytes\n' | sort
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

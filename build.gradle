@@ -5,7 +5,17 @@ plugins {
 }
 
 group = 'com.ggx.markbook'
-version = '1.0-SNAPSHOT'
+// 版本号优先级：-PappVersion=... > 当前提交的 git tag（如 0.1.0 或 v0.1.0，自动去掉 v 前缀）> 1.0-SNAPSHOT
+// 这样在打标签的提交上直接执行 ./gradlew packageApp 也会得到与 tag 一致的版本。
+def gitTagVersion = providers.exec {
+    commandLine 'git', 'describe', '--tags', '--exact-match'
+    ignoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
+version = providers.gradleProperty('appVersion')
+        .map { it.replaceFirst(/^v/, '') }
+        .orElse(gitTagVersion.filter { it ==~ /^v?\d.*/ }.map { it.replaceFirst(/^v/, '') })
+        .orElse('1.0-SNAPSHOT')
+        .get()
 
 repositories {
     mavenCentral()
@@ -142,7 +152,9 @@ tasks.register('packageApp', Exec) {
     def mainJar = jar.archiveFile
     def jpackageLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(27)
-    }.map { it.metadata.installationPath.file('bin/jpackage') }
+    }.map {
+        it.metadata.installationPath.file(osName.contains('win') ? 'bin/jpackage.exe' : 'bin/jpackage')
+    }
     // 运行所需 JDK 模块：应用与依赖的 jdeps 结果 + JavaFX/孵化模块
     def runtimeModules = [
             'java.desktop', 'java.prefs', 'java.scripting', 'jdk.unsupported', 'jdk.jfr',
@@ -191,9 +203,19 @@ tasks.register('packageApp', Exec) {
                    '--module-path', modules.absolutePath,
                    '--add-modules', runtimeModules,
                    '--java-options', '--enable-native-access=javafx.graphics']
-        def linuxIcon = file('src/main/deploy/package/linux/MarkBook.png')
-        if (linuxIcon.exists()) {
-            cmd += ['--icon', linuxIcon.absolutePath]
+        // jpackage 的图标格式按平台区分：Linux 用 png，Windows 用 ico，macOS 用 icns。
+        // 对应文件不存在时不传 --icon，使用 jpackage 默认图标。
+        def iconPath
+        if (osName.contains('win')) {
+            iconPath = 'src/main/deploy/package/windows/MarkBook.ico'
+        } else if (osName.contains('mac')) {
+            iconPath = 'src/main/deploy/package/mac/MarkBook.icns'
+        } else {
+            iconPath = 'src/main/deploy/package/linux/MarkBook.png'
+        }
+        def icon = file(iconPath)
+        if (icon.exists()) {
+            cmd += ['--icon', icon.absolutePath]
         }
         commandLine cmd
     }
