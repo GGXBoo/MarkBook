@@ -57,13 +57,23 @@ application {
 // 这里把孵化模块的 platform jar 和 JavaFX jar 一起放到 module path 上。
 // 加一个空的 moduleOptions 扩展让 JavaFX 插件跳过它自己的 module path 处理，
 // 由下面的逻辑统一接管。
+// 分发包的启动脚本（installDist / distZip / distTar）由 application 插件生成，
+// 它把所有 jar 都放在 classpath 上，JavaFX 属于 unnamed module，
+// 所以 native 访问授权必须是 ALL-UNNAMED；写 javafx.graphics 在 classpath 模式下无效。
+tasks.named('startScripts') {
+    defaultJvmOpts = ['--enable-native-access=ALL-UNNAMED']
+}
+
 tasks.named('run', JavaExec) {
     extensions.add('moduleOptions', new Object())
     doFirst {
         def all = classpath.files
         def moduleJars = all.findAll { it.name.endsWith("-${jfxPlatform}.jar") }
         classpath = files(all.findAll { !it.name.endsWith("-${jfxPlatform}.jar") })
-        jvmArgs '--module-path', moduleJars.join(File.pathSeparator),
+        // 注意：在 doFirst 里调用 jvmArgs 会丢弃 applicationDefaultJvmArgs，
+        // 因此这里显式补上 --enable-native-access（JavaFX 在 module path 上是具名模块）。
+        jvmArgs '--enable-native-access=javafx.graphics',
+                '--module-path', moduleJars.join(File.pathSeparator),
                 '--add-modules', 'javafx.controls,javafx.fxml,jfx.incubator.richtext,jfx.incubator.input'
     }
 }
@@ -109,4 +119,82 @@ tasks.named('test') {
     // Gradle 9 默认在"有测试源码但未发现测试"时直接失败，这里显式关闭该行为。
     // 后续补充真正的测试后可以删掉这一行。
     failOnNoDiscoveredTests = false
+}
+
+// 用 JDK 自带的 jpackage 生成自带运行时的应用镜像或安装包：
+//   ./gradlew packageApp                     # 应用镜像（app-image）
+//   ./gradlew packageApp -PpackageType=deb   # Linux deb 安装包（Windows 可用 exe/msi，macOS 用 dmg/pkg）
+// JavaFX 与孵化模块 jar 放到 jpackage 的 --module-path（由 jlink 打进运行时镜像），
+// 其余依赖留在 classpath。JavaFX 在镜像中是具名模块，所以 --enable-native-access=javafx.graphics 有效。
+tasks.register('packageApp', Exec) {
+    group = 'distribution'
+    description = '用 jpackage 打包为自带运行时的应用镜像或本机安装包（-PpackageType=app-image|deb|rpm|exe|msi|dmg|pkg）'
+    dependsOn jar
+
+    def packageType = providers.gradleProperty('packageType').orElse('app-image')
+    def stagingDir = layout.buildDirectory.dir('jpackage/staging')
+    def inputDir = stagingDir.map { it.dir('input') }
+    def modulesDir = stagingDir.map { it.dir('modules') }
+    def outputDir = layout.buildDirectory.dir('jpackage/output')
+    def appName = 'MarkBook'
+    // jpackage 版本号只接受数字与点，去掉 -SNAPSHOT 之类的后缀
+    def appVersion = version.toString().replaceAll(/[-+].*$/, '')
+    def mainJar = jar.archiveFile
+    def jpackageLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(27)
+    }.map { it.metadata.installationPath.file('bin/jpackage') }
+    // 运行所需 JDK 模块：应用与依赖的 jdeps 结果 + JavaFX/孵化模块
+    def runtimeModules = [
+            'java.desktop', 'java.prefs', 'java.scripting', 'jdk.unsupported', 'jdk.jfr',
+            'javafx.controls', 'javafx.fxml', 'jfx.incubator.richtext', 'jfx.incubator.input'
+    ].join(',')
+
+    doFirst {
+        def input = inputDir.get().asFile
+        def modules = modulesDir.get().asFile
+        delete stagingDir
+        delete outputDir
+        input.mkdirs()
+        modules.mkdirs()
+
+        copy {
+            from mainJar
+            into input
+        }
+        def libs = configurations.runtimeClasspath.files.findAll { it.name.endsWith('.jar') }
+        libs.each { file ->
+            // 平台 classifier jar（JavaFX、孵化模块）放 module path；
+            // 不带平台 classifier 的孵化模块占位 jar（只有 MANIFEST）跳过，否则会混进 classpath。
+            if (file.name.startsWith('javafx-') || file.name.startsWith('jfx-incubator-')) {
+                if (file.name.endsWith("-${jfxPlatform}.jar")) {
+                    copy {
+                        from file
+                        into modules
+                    }
+                }
+            } else {
+                copy {
+                    from file
+                    into input
+                }
+            }
+        }
+
+        def cmd = [jpackageLauncher.get().asFile.absolutePath,
+                   '--type', packageType.get(),
+                   '--name', appName,
+                   '--app-version', appVersion,
+                   '--dest', outputDir.get().asFile.absolutePath,
+                   '--input', input.absolutePath,
+                   '--main-jar', mainJar.get().asFile.name,
+                   '--main-class', application.mainClass.get(),
+                   '--module-path', modules.absolutePath,
+                   '--add-modules', runtimeModules,
+                   '--java-options', '--enable-native-access=javafx.graphics']
+        def linuxIcon = file('src/main/deploy/package/linux/MarkBook.png')
+        if (linuxIcon.exists()) {
+            cmd += ['--icon', linuxIcon.absolutePath]
+        }
+        commandLine cmd
+    }
 }
